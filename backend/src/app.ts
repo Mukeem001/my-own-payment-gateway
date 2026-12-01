@@ -1,0 +1,30 @@
+import cors from 'cors';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import helmet from 'helmet';
+import { env } from './config/env';
+import authRouter from './routes/auth.route';
+import dataRouter from './routes/data.route';
+import healthRouter from './routes/health.route';
+import paymentOrdersRouter from './routes/payment-orders.route';
+
+const app = express();
+
+app.disable('x-powered-by');
+app.use(helmet());
+app.use(cors({ origin: env.corsOrigins }));
+app.use(express.json({ limit: '100kb' }));
+app.use('/api/auth', authRouter);
+app.use('/api/health', healthRouter);
+app.use('/api/payment-orders', paymentOrdersRouter);
+app.use('/api', dataRouter);
+
+app.use((_request, response) => {
+  response.status(404).json({ error: 'Route not found.' });
+});
+
+app.use((error: unknown, _request: Request, response: Response, _next: NextFunction) => {
+  console.error('Unhandled API error.', error);
+  response.status(500).json({ error: 'Internal server error.' });
+});
+
+export { app };

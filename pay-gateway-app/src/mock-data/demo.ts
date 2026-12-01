@@ -1,0 +1,103 @@
+import type { AppNotification, Transaction } from '@/types/payment';
+
+export const transactions: Transaction[] = [
+  {
+    id: 'txn_9K4M2Q',
+    reference: 'DEMO-4821-9053',
+    amount: 2480,
+    direction: 'credit',
+    status: 'verified',
+    source: 'UPI transfer · sample',
+    name: 'Sample customer',
+    date: 'Today, 11:42 AM',
+    note: 'Sample invoice',
+  },
+  {
+    id: 'txn_7D1P8W',
+    reference: 'DEMO-3710-6628',
+    amount: 1250,
+    direction: 'credit',
+    status: 'pending',
+    source: 'UPI transfer · sample',
+    name: 'Sample customer',
+    date: 'Today, 10:18 AM',
+    note: 'Sample payment notification',
+  },
+  {
+    id: 'txn_3F6R9N',
+    reference: 'DEMO-1102-7634',
+    amount: 5400,
+    direction: 'credit',
+    status: 'verified',
+    source: 'Bank transfer · sample',
+    name: 'Sample business',
+    date: 'Yesterday, 4:36 PM',
+    note: 'Sample project payment',
+  },
+  {
+    id: 'txn_5B2T1C',
+    reference: 'DEMO-8206-4451',
+    amount: 890,
+    direction: 'debit',
+    status: 'verified',
+    source: 'UPI transfer · sample',
+    name: 'Sample merchant',
+    date: 'Yesterday, 1:05 PM',
+    note: 'Sample purchase',
+  },
+  {
+    id: 'txn_8J3L0X',
+    reference: 'DEMO-6514-2089',
+    amount: 3200,
+    direction: 'credit',
+    status: 'failed',
+    source: 'UPI transfer · sample',
+    name: 'Sample customer',
+    date: 'Nov 26, 9:20 AM',
+    note: 'Verification could not be completed',
+  },
+];
+
+export const notifications: AppNotification[] = [
+  {
+    id: 'notice-1',
+    title: 'Sample payment status',
+    description: 'This example is marked verified for demonstration only. No account is connected.',
+    time: '12 min ago',
+    kind: 'verified',
+    unread: true,
+  },
+  {
+    id: 'notice-2',
+    title: 'Sample payment alert',
+    description: 'This example shows a pending status. It is not a live payment notification.',
+    time: '1 hr ago',
+    kind: 'detected',
+    unread: true,
+  },
+  {
+    id: 'notice-3',
+    title: 'Demo data',
+    description: 'Sample transaction data is shown locally. No payment server is connected.',
+    time: 'Yesterday',
+    kind: 'sync',
+    unread: false,
+  },
+  {
+    id: 'notice-4',
+    title: 'Permission status',
+    description: 'SMS access is off. No messages are being read.',
+    time: 'Yesterday',
+    kind: 'permission',
+    unread: false,
+  },
+];
+
+export const dashboardTotals = {
+  totalCredit: 24860,
+  todayCredit: 3730,
+  totalTransactions: 128,
+  successful: 116,
+  pending: 8,
+  balance: 18450,
+};

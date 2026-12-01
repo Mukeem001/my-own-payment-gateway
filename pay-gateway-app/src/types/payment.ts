@@ -1,0 +1,71 @@
+export type TransactionStatus = 'verified' | 'pending' | 'failed' | 'unverified';
+export type TransactionDirection = 'credit' | 'debit';
+
+export type Transaction = {
+  id: string;
+  sourceId?: string;
+  origin?: 'sample' | 'sms' | 'notification' | 'provider';
+  sourcePackage?: string;
+  reference: string;
+  amount: number;
+  direction: TransactionDirection;
+  status: TransactionStatus;
+  source: string;
+  name: string;
+  date: string;
+  occurredAt?: string;
+  ageDays?: number;
+  note: string;
+};
+
+export type AppNotification = {
+  id: string;
+  title: string;
+  description: string;
+  time: string;
+  kind: 'verified' | 'detected' | 'sync' | 'permission';
+  unread: boolean;
+};
+
+export type DashboardData = {
+  transactionCount: number;
+  creditAlertsTotal: number;
+  debitAlertsTotal: number;
+  todayCreditAlertsTotal: number;
+  statusCounts: Record<string, number>;
+  weeklyCredits: { date: string; total: number }[];
+  recentTransactions: Transaction[];
+};
+
+export type WalletData = {
+  verifiedBalance: number | null;
+  creditAlertsTotal: number;
+  debitAlertsTotal: number;
+  transactionCount: number;
+  recentTransactions: Transaction[];
+  weeklyCredits: { date: string; total: number }[];
+};
+
+export type MonitorSettings = {
+  authorizedSenders: string[];
+  authorizedNotificationApps: string[];
+};
+
+export type UserSettings = {
+  paymentAlerts: boolean;
+  syncAlerts: boolean;
+};
+
+export type PaymentOrderStatus = 'pending' | 'sms_candidate' | 'expired';
+
+export type PaymentOrder = {
+  id: string;
+  referenceId: string;
+  amount: number;
+  status: PaymentOrderStatus;
+  expiresAt: string;
+  createdAt: string;
+  candidateTransactionId?: string;
+  upiUri: string | null;
+  qrCodeDataUrl: string | null;
+};

@@ -1,0 +1,9 @@
+com.paygateway.sms.pay-gateway-sms-pngs-0 C:\Users\arbaa\OneDrive\Desktop\ews-payment-gateway\pay-gateway-app\modules\pay-gateway-sms\android\build\generated\res\pngs\release
+com.paygateway.sms.pay-gateway-sms-updated_navigation_xml-1 C:\Users\arbaa\OneDrive\Desktop\ews-payment-gateway\pay-gateway-app\modules\pay-gateway-sms\android\build\generated\updated_navigation_xml\release
+com.paygateway.sms.pay-gateway-sms-mergeReleaseResources-2 C:\Users\arbaa\OneDrive\Desktop\ews-payment-gateway\pay-gateway-app\modules\pay-gateway-sms\android\build\intermediates\incremental\release\mergeReleaseResources\merged.dir
+com.paygateway.sms.pay-gateway-sms-mergeReleaseResources-3 C:\Users\arbaa\OneDrive\Desktop\ews-payment-gateway\pay-gateway-app\modules\pay-gateway-sms\android\build\intermediates\incremental\release\mergeReleaseResources\stripped.dir
+com.paygateway.sms.pay-gateway-sms-release-4 C:\Users\arbaa\OneDrive\Desktop\ews-payment-gateway\pay-gateway-app\modules\pay-gateway-sms\android\build\intermediates\merged_res\release\mergeReleaseResources
+com.paygateway.sms.pay-gateway-sms-release-5 C:\Users\arbaa\OneDrive\Desktop\ews-payment-gateway\pay-gateway-app\modules\pay-gateway-sms\android\build\intermediates\packaged_res\release\packageReleaseResources
+com.paygateway.sms.pay-gateway-sms-main-6 C:\Users\arbaa\OneDrive\Desktop\ews-payment-gateway\pay-gateway-app\modules\pay-gateway-sms\android\src\main\res
+com.paygateway.sms.pay-gateway-sms-release-7 C:\Users\arbaa\OneDrive\Desktop\ews-payment-gateway\pay-gateway-app\modules\pay-gateway-sms\android\src\release\res
+gradleHome-0 C:\Users\arbaa\.gradle

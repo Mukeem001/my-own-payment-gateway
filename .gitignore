@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+
+pay-gateway-app/Pay-Gateway-Android-preview.apk
+
+.DS_Store
