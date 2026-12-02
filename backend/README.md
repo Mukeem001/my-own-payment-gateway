@@ -35,7 +35,7 @@ SMS- and notification-derived transactions are always marked unverified. By defa
 
 ## Website REST checkout (direct UPI with merchant confirmation)
 
-This checkout API is for a website you control. It creates a direct UPI QR against the configured merchant VPA; it is **not** a payment gateway integration. By default, SMS/app notifications produce an unverified `candidate`; after personally checking the bank/UPI account, the authenticated merchant can confirm the website order in the Pay Gateway app. For isolated local testing, setting `WEBSITE_ORDER_AUTO_CONFIRM_MATCHES=true` auto-confirms alert-matched website orders; this is not payment verification and must not be used for real fulfillment.
+This checkout API is for a website you control. It creates a direct UPI QR against the configured merchant VPA; it is **not** a payment gateway integration. By default, SMS/app notifications produce an unverified `candidate`; after personally checking the bank/UPI account, the authenticated merchant can confirm the website order in the Pay Gateway app. For a controlled test, setting `WEBSITE_ORDER_AUTO_CONFIRM_MATCHES=true` auto-confirms alert-matched website orders; this is not payment verification and must not be used for real fulfillment.
 
 Configure these backend-only environment variables on Render:
 

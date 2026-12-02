@@ -29,7 +29,6 @@ const merchantApiKey = process.env.MERCHANT_API_KEY?.trim() ?? '';
 const merchantUserId = process.env.MERCHANT_USER_ID?.trim() ?? '';
 const websiteOrderAutoConfirmMatches = parseWebsiteOrderAutoConfirmMatches(
   process.env.WEBSITE_ORDER_AUTO_CONFIRM_MATCHES,
-  process.env.NODE_ENV,
 );
 
 if (merchantApiKey && Buffer.byteLength(merchantApiKey, 'utf8') < 32) {
