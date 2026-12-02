@@ -73,7 +73,7 @@ export async function matchCreditAlertToOrder(
       expiresAt: { $gte: occurredAt },
     },
     { $set: { status: 'sms_candidate', candidateTransactionId: transactionId } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
 }
 

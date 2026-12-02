@@ -565,7 +565,7 @@ dataRouter.put('/monitor/settings', async (request, response, next) => {
     const settings = await MonitorSettings.findOneAndUpdate(
       { userId: response.locals.userId },
       { $set: updates },
-      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true },
     ).lean();
     response.json({
       authorizedSenders: settings.authorizedSenders,
@@ -603,7 +603,7 @@ dataRouter.put('/settings', async (request, response, next) => {
     const settings = await AppSettings.findOneAndUpdate(
       { userId: response.locals.userId },
       { $set: { paymentAlerts: body.paymentAlerts, syncAlerts: body.syncAlerts } },
-      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true },
     ).lean();
     response.json({
       paymentAlerts: settings.paymentAlerts,
