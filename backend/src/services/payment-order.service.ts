@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { Types } from 'mongoose';
 import { env } from '../config/env';
 import { PaymentOrder } from '../models/payment-order.model';
+import { getAlertMatchUpdate } from '../utils/payment-order-matching';
 
 export const PAYMENT_ORDER_TTL_MS = 30 * 60 * 1000;
 
@@ -28,6 +29,7 @@ export async function expirePaymentOrders(userId?: string, now = new Date()) {
     {
       ...(userId ? { userId } : {}),
       active: true,
+      status: { $in: ['pending', 'sms_candidate'] },
       expiresAt: { $lte: now },
     },
     { $set: { active: false, status: 'expired' } },
@@ -63,6 +65,8 @@ export async function matchCreditAlertToOrder(
   transactionId: Types.ObjectId,
 ) {
   const amountPaise = Math.round(amount * 100);
+  const now = new Date();
+  if (occurredAt > now) return null;
   return PaymentOrder.findOneAndUpdate(
     {
       userId,
@@ -70,9 +74,14 @@ export async function matchCreditAlertToOrder(
       status: 'pending',
       active: true,
       createdAt: { $lte: occurredAt },
-      expiresAt: { $gte: occurredAt },
+      expiresAt: { $gte: new Date(Math.max(occurredAt.getTime(), now.getTime())) },
+      ...(env.websiteOrderAutoConfirmMatches ? { merchantOrderId: { $type: 'string' } } : {}),
     },
-    { $set: { status: 'sms_candidate', candidateTransactionId: transactionId } },
+    getAlertMatchUpdate(
+      env.websiteOrderAutoConfirmMatches,
+      transactionId,
+      now,
+    ),
     { returnDocument: 'after' },
   ).lean();
 }
@@ -85,10 +94,12 @@ export function serializePaymentOrder(
     baseAmountPaise?: number;
     adjustmentPaise?: number;
     merchantOrderId?: string;
-    status: 'pending' | 'sms_candidate' | 'expired';
     expiresAt: Date;
     createdAt: Date;
     candidateTransactionId?: Types.ObjectId;
+    status: 'pending' | 'sms_candidate' | 'merchant_confirmed' | 'expired';
+    confirmationMethod?: 'merchant_manual' | 'sms_alert_auto';
+    confirmedAt?: Date | null;
   },
   qr?: { upiUri: string; qrCodeDataUrl: string },
 ) {
@@ -104,6 +115,11 @@ export function serializePaymentOrder(
       : {}),
     ...(order.merchantOrderId ? { merchantOrderId: order.merchantOrderId } : {}),
     status: order.status,
+    merchantConfirmed: order.status === 'merchant_confirmed',
+    confirmationMethod: order.status === 'merchant_confirmed'
+      ? order.confirmationMethod ?? 'merchant_manual'
+      : null,
+    confirmedAt: order.confirmedAt?.toISOString() ?? null,
     expiresAt: order.expiresAt.toISOString(),
     createdAt: order.createdAt.toISOString(),
     ...(order.candidateTransactionId

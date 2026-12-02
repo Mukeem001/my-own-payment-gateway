@@ -29,8 +29,9 @@ function isDuplicateKeyError(error: unknown) {
   return isRecord(error) && error.code === 11000;
 }
 
-function checkoutStatus(status: 'pending' | 'sms_candidate' | 'expired') {
-  return status === 'sms_candidate' ? 'candidate' : status;
+function checkoutStatus(status: 'pending' | 'sms_candidate' | 'merchant_confirmed' | 'expired') {
+  if (status === 'sms_candidate') return 'candidate';
+  return status;
 }
 
 function checkoutTokenFor(userId: string, merchantOrderId: string) {
@@ -47,8 +48,10 @@ async function checkoutPayload(
     baseAmountPaise?: number;
     adjustmentPaise?: number;
     amountPaise: number;
-    status: 'pending' | 'sms_candidate' | 'expired';
+    status: 'pending' | 'sms_candidate' | 'merchant_confirmed' | 'expired';
+    confirmationMethod?: 'merchant_manual' | 'sms_alert_auto';
     expiresAt: Date;
+    confirmedAt?: Date | null;
   },
   checkoutToken: string,
 ) {
@@ -65,7 +68,12 @@ async function checkoutPayload(
     amount: order.amountPaise / 100,
     status: checkoutStatus(order.status),
     paymentVerified: false,
-    canFulfill: false,
+    merchantConfirmed: order.status === 'merchant_confirmed',
+    canFulfill: order.status === 'merchant_confirmed',
+    confirmationMethod: order.status === 'merchant_confirmed'
+      ? order.confirmationMethod ?? 'merchant_manual'
+      : null,
+    confirmedAt: order.confirmedAt?.toISOString() ?? null,
     upiUri: qr?.upiUri ?? null,
     qrCodeDataUrl: qr?.qrCodeDataUrl ?? null,
     checkoutToken,
@@ -177,7 +185,10 @@ merchantOrdersRouter.post('/', requireMerchantApiKey, async (request, response, 
           amount: uniqueAmount.amountPaise / 100,
           status: 'pending',
           paymentVerified: false,
+          merchantConfirmed: false,
           canFulfill: false,
+          confirmationMethod: null,
+          confirmedAt: null,
           upiUri: qr.upiUri,
           qrCodeDataUrl: qr.qrCodeDataUrl,
           checkoutToken,
@@ -246,7 +257,12 @@ checkoutOrdersRouter.get('/:orderId', async (request, response, next) => {
       amount: order.amountPaise / 100,
       status: checkoutStatus(order.status),
       paymentVerified: false,
-      canFulfill: false,
+      merchantConfirmed: order.status === 'merchant_confirmed',
+      canFulfill: order.status === 'merchant_confirmed',
+      confirmationMethod: order.status === 'merchant_confirmed'
+        ? order.confirmationMethod ?? 'merchant_manual'
+        : null,
+      confirmedAt: order.confirmedAt?.toISOString() ?? null,
       expiresAt: order.expiresAt.toISOString(),
     });
   } catch (error) {

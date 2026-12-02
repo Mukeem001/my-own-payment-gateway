@@ -11,13 +11,16 @@ const paymentOrderSchema = new Schema(
     checkoutTokenHash: { type: String, maxlength: 64 },
     status: {
       type: String,
-      enum: ['pending', 'sms_candidate', 'expired'],
+      enum: ['pending', 'sms_candidate', 'merchant_confirmed', 'expired'],
       default: 'pending',
       required: true,
     },
     active: { type: Boolean, default: true, required: true },
     expiresAt: { type: Date, required: true },
     candidateTransactionId: { type: Schema.Types.ObjectId, ref: 'TransactionRecord' },
+    confirmationMethod: { type: String, enum: ['merchant_manual', 'sms_alert_auto'] },
+    confirmedAt: { type: Date },
+    confirmedByUserId: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true, autoIndex: false, strict: 'throw' },
 );

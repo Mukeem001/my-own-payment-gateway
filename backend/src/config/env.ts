@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { parseWebsiteOrderAutoConfirmMatches } from '../utils/website-order-auto-confirm';
 
 const port = Number(process.env.PORT ?? 4000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -26,6 +27,10 @@ const upiMerchantVpa = process.env.UPI_MERCHANT_VPA?.trim() ?? '';
 const upiMerchantName = process.env.UPI_MERCHANT_NAME?.trim() ?? 'Pay Gateway';
 const merchantApiKey = process.env.MERCHANT_API_KEY?.trim() ?? '';
 const merchantUserId = process.env.MERCHANT_USER_ID?.trim() ?? '';
+const websiteOrderAutoConfirmMatches = parseWebsiteOrderAutoConfirmMatches(
+  process.env.WEBSITE_ORDER_AUTO_CONFIRM_MATCHES,
+  process.env.NODE_ENV,
+);
 
 if (merchantApiKey && Buffer.byteLength(merchantApiKey, 'utf8') < 32) {
   throw new Error('MERCHANT_API_KEY must contain at least 32 characters when configured.');
@@ -43,4 +48,5 @@ export const env = {
   upiMerchantName,
   merchantApiKey,
   merchantUserId,
+  websiteOrderAutoConfirmMatches,
 };

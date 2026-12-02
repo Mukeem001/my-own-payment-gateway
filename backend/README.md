@@ -31,11 +31,11 @@ All data routes below require the user's bearer token and scope reads/writes to 
 - `GET /api/notifications`, `PATCH /api/notifications/:id/read`, and `POST /api/notifications/read-all` manage in-app alerts.
 - `GET/PUT /api/monitor/settings` persists each user's SMS sender allowlist and selected Android notification app package allowlist. `GET/PUT /api/settings` persists in-app notification preferences.
 
-SMS- and notification-derived transactions are always marked unverified. An exact-amount credit alert received within an order's active time window can change the order to `sms_candidate`; it never marks the order paid. Verify receipt directly in the merchant's bank/UPI account before fulfilling an order. The wallet endpoint intentionally returns `verifiedBalance: null`; device alerts cannot establish a real bank balance or independently confirm a payment. These UPI QR codes initiate payment to the configured UPI ID; they are not a payment-gateway/acquirer integration and do not provide settlement verification.
+SMS- and notification-derived transactions are always marked unverified. By default, an exact-amount credit alert received within a website order's active time window changes it to `sms_candidate`; the authenticated merchant can manually confirm it after checking the bank/UPI account. For local testing only, `WEBSITE_ORDER_AUTO_CONFIRM_MATCHES=true` auto-marks matching website orders `merchant_confirmed` with `confirmationMethod: "sms_alert_auto"`. This is based only on an incoming device alert, which can be spoofed or delayed; it is not bank/provider verification. Keep this setting `false` outside isolated testing. The wallet endpoint intentionally returns `verifiedBalance: null`; device alerts cannot establish a real bank balance. These UPI QR codes initiate payment to the configured UPI ID; they are not a payment-gateway/acquirer integration and do not provide automatic settlement verification.
 
-## Website REST checkout (direct UPI, unverified status only)
+## Website REST checkout (direct UPI with merchant confirmation)
 
-This checkout API is for a website you control. It creates a direct UPI QR against the configured merchant VPA; it is **not** a payment gateway integration. SMS/app notifications can only produce an unverified `candidate`, never a `paid`/`success` result. Do not automatically deliver goods or services based on a candidate. Verified automatic fulfillment requires a payment provider/bank webhook with signature verification.
+This checkout API is for a website you control. It creates a direct UPI QR against the configured merchant VPA; it is **not** a payment gateway integration. By default, SMS/app notifications produce an unverified `candidate`; after personally checking the bank/UPI account, the authenticated merchant can confirm the website order in the Pay Gateway app. For isolated local testing, setting `WEBSITE_ORDER_AUTO_CONFIRM_MATCHES=true` auto-confirms alert-matched website orders; this is not payment verification and must not be used for real fulfillment.
 
 Configure these backend-only environment variables on Render:
 
@@ -69,11 +69,11 @@ const checkout = await response.json();
 
 The response contains `orderId`, `referenceId`, `baseAmount`, `adjustment`, final `amount`, `upiUri`, `qrCodeDataUrl`, `checkoutToken`, `expiresAt`, and `statusUrl`. On mobile, open `upiUri` after a user tap; on desktop, display `qrCodeDataUrl`. Start the checkout timer from `expiresAt`.
 
-The authenticated app endpoint `GET /api/payment-orders?source=website` lists the latest 100 website orders, including the original total, unique adjustment, payable amount, website order ID, and match status. The app shows these in its separate **Website orders** screen and refreshes the list while that screen is open.
+The authenticated app endpoint `GET /api/payment-orders?source=website` lists the latest 100 website orders, including the original total, unique adjustment, payable amount, website order ID, and match status. The app shows these in its separate **Website orders** screen and refreshes the list while that screen is open. For an unexpired `sms_candidate`, `POST /api/payment-orders/{orderId}/confirm` manually confirms the order. The endpoint is authenticated, scoped to the current user, limited to website orders with a matched alert, and idempotent for already-confirmed orders. The app asks the merchant to attest that the amount was actually credited before it sends this request.
 
 ### Poll the candidate status
 
-The browser can poll `GET /api/checkout/orders/{orderId}` every few seconds with the returned `x-checkout-token` header. The token is read-only and scoped to one order; keep it private to that checkout. Polling returns `pending`, `candidate`, or `expired`, plus `paymentVerified: false` and `canFulfill: false`. `candidate` means an SMS/selected-app alert matched the amount and time window; it is **not** proof the money settled. The API intentionally never reports payment success for these alerts.
+The browser can poll `GET /api/checkout/orders/{orderId}` every few seconds with the returned `x-checkout-token` header. The token is read-only and scoped to one order; keep it private to that checkout. Polling returns `pending`, `candidate`, `merchant_confirmed`, or `expired`. `candidate` means an SMS/selected-app alert matched the amount and time window; it is **not** payment confirmation. Manual mode returns `merchant_confirmed` after an authenticated merchant action; test-only auto mode returns it after an exact alert match with `confirmationMethod: "sms_alert_auto"`. In either case `paymentVerified` remains false because no bank/provider settlement was verified. Auto-match mode must not be used for real fulfillment. For independently verified settlement, integrate a payment provider/bank webhook and verify its signature.
 
 ```js
 const response = await fetch(`${apiBase}${checkout.statusUrl}`, {
@@ -81,7 +81,9 @@ const response = await fetch(`${apiBase}${checkout.statusUrl}`, {
 });
 const status = await response.json();
 if (status.status === 'candidate') {
-  // Show “payment alert detected — verify manually”; do not auto-fulfill.
+  // Show “payment alert detected — awaiting merchant verification.”
+} else if (status.status === 'merchant_confirmed' && status.canFulfill) {
+  // The merchant manually confirmed receipt; show the website success page.
 }
 ```
 

@@ -361,8 +361,12 @@ async function persistParsedTransactions(userId: string, items: SyncItem[]) {
         notifications.push({
           userId: ownerId,
           transactionId: record._id,
-          title: 'Possible order payment match',
-          description: `₹${record.amount.toLocaleString('en-IN')} matches order ${order.referenceId}. Verify independently; the order is not marked paid.`,
+          title: order.status === 'merchant_confirmed'
+            ? 'Website order auto-confirmed'
+            : 'Possible order payment match',
+          description: order.status === 'merchant_confirmed'
+            ? `₹${record.amount.toLocaleString('en-IN')} matched order ${order.referenceId} and was auto-confirmed from an incoming alert. Verify independently; this is not bank/provider verification.`
+            : `₹${record.amount.toLocaleString('en-IN')} matches order ${order.referenceId}. Verify independently; the order is not marked paid.`,
           kind: 'detected',
           isRead: false,
         });
