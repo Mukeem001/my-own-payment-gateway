@@ -5,6 +5,7 @@ import { env } from './config/env';
 import authRouter from './routes/auth.route';
 import dataRouter from './routes/data.route';
 import healthRouter from './routes/health.route';
+import { checkoutOrdersRouter, merchantOrdersRouter } from './routes/merchant-checkout.route';
 import paymentOrdersRouter from './routes/payment-orders.route';
 
 const app = express();
@@ -15,6 +16,8 @@ app.use(cors({ origin: env.corsOrigins }));
 app.use(express.json({ limit: '100kb' }));
 app.use('/api/auth', authRouter);
 app.use('/api/health', healthRouter);
+app.use('/api/merchant/orders', merchantOrdersRouter);
+app.use('/api/checkout/orders', checkoutOrdersRouter);
 app.use('/api/payment-orders', paymentOrdersRouter);
 app.use('/api', dataRouter);
 

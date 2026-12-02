@@ -24,6 +24,15 @@ const corsOrigins = (
 
 const upiMerchantVpa = process.env.UPI_MERCHANT_VPA?.trim() ?? '';
 const upiMerchantName = process.env.UPI_MERCHANT_NAME?.trim() ?? 'Pay Gateway';
+const merchantApiKey = process.env.MERCHANT_API_KEY?.trim() ?? '';
+const merchantUserId = process.env.MERCHANT_USER_ID?.trim() ?? '';
+
+if (merchantApiKey && Buffer.byteLength(merchantApiKey, 'utf8') < 32) {
+  throw new Error('MERCHANT_API_KEY must contain at least 32 characters when configured.');
+}
+if (merchantUserId && !/^[a-f\d]{24}$/i.test(merchantUserId)) {
+  throw new Error('MERCHANT_USER_ID must be a valid MongoDB ObjectId when configured.');
+}
 
 export const env = {
   port,
@@ -32,4 +41,6 @@ export const env = {
   corsOrigins,
   upiMerchantVpa,
   upiMerchantName,
+  merchantApiKey,
+  merchantUserId,
 };
