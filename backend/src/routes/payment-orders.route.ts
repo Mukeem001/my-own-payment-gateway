@@ -23,10 +23,14 @@ paymentOrdersRouter.use(requireAuth);
 paymentOrdersRouter.get('/', async (_request, response, next) => {
   try {
     const userId = response.locals.userId as string;
+    const websiteOrdersOnly = _request.query.source === 'website';
     await expirePaymentOrders(userId);
-    const orders = await PaymentOrder.find({ userId })
+    const orders = await PaymentOrder.find({
+      userId,
+      ...(websiteOrdersOnly ? { merchantOrderId: { $exists: true } } : {}),
+    })
       .sort({ createdAt: -1 })
-      .limit(50)
+      .limit(websiteOrdersOnly ? 100 : 50)
       .lean();
     response.json(orders.map((order) => serializePaymentOrder(order)));
   } catch (error) {

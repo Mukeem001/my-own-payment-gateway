@@ -82,6 +82,9 @@ export function serializePaymentOrder(
     _id: Types.ObjectId;
     referenceId: string;
     amountPaise: number;
+    baseAmountPaise?: number;
+    adjustmentPaise?: number;
+    merchantOrderId?: string;
     status: 'pending' | 'sms_candidate' | 'expired';
     expiresAt: Date;
     createdAt: Date;
@@ -93,6 +96,13 @@ export function serializePaymentOrder(
     id: order._id.toString(),
     referenceId: order.referenceId,
     amount: order.amountPaise / 100,
+    ...(order.baseAmountPaise !== undefined
+      ? { baseAmount: order.baseAmountPaise / 100 }
+      : {}),
+    ...(order.adjustmentPaise !== undefined
+      ? { adjustment: order.adjustmentPaise / 100 }
+      : {}),
+    ...(order.merchantOrderId ? { merchantOrderId: order.merchantOrderId } : {}),
     status: order.status,
     expiresAt: order.expiresAt.toISOString(),
     createdAt: order.createdAt.toISOString(),

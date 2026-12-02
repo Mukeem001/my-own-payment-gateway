@@ -69,6 +69,8 @@ const checkout = await response.json();
 
 The response contains `orderId`, `referenceId`, `baseAmount`, `adjustment`, final `amount`, `upiUri`, `qrCodeDataUrl`, `checkoutToken`, `expiresAt`, and `statusUrl`. On mobile, open `upiUri` after a user tap; on desktop, display `qrCodeDataUrl`. Start the checkout timer from `expiresAt`.
 
+The authenticated app endpoint `GET /api/payment-orders?source=website` lists the latest 100 website orders, including the original total, unique adjustment, payable amount, website order ID, and match status. The app shows these in its separate **Website orders** screen and refreshes the list while that screen is open.
+
 ### Poll the candidate status
 
 The browser can poll `GET /api/checkout/orders/{orderId}` every few seconds with the returned `x-checkout-token` header. The token is read-only and scoped to one order; keep it private to that checkout. Polling returns `pending`, `candidate`, or `expired`, plus `paymentVerified: false` and `canFulfill: false`. `candidate` means an SMS/selected-app alert matched the amount and time window; it is **not** proof the money settled. The API intentionally never reports payment success for these alerts.
