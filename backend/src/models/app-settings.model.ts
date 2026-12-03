@@ -10,6 +10,7 @@ const appSettingsSchema = new Schema(
     upiMerchantVpa: { type: String, trim: true, maxlength: 323 },
     upiMerchantName: { type: String, trim: true, maxlength: 80 },
     merchantApiKeyHash: { type: String, select: false, match: /^[a-f\d]{64}$/ },
+    merchantLastConnectedAt: { type: Date },
   },
   { timestamps: true, autoIndex: false, strict: 'throw' },
 );

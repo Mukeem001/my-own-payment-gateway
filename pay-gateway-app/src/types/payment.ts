@@ -62,6 +62,8 @@ export type UserSettings = {
 
 export type IntegrationSettings = {
   configured: boolean;
+  websiteConnected: boolean;
+  lastWebsiteConnection: string | null;
   merchantUserId: string;
   merchantOrderEndpoint: string;
   checkoutEndpoint: string;

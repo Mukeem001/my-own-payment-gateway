@@ -645,6 +645,10 @@ dataRouter.get('/integration', async (_request, response, next) => {
     response.json({
       configured,
       merchantUserId: userId,
+      websiteConnected: configured && Boolean(settings?.merchantLastConnectedAt),
+      lastWebsiteConnection: configured
+        ? settings?.merchantLastConnectedAt?.toISOString() ?? null
+        : null,
       merchantOrderEndpoint: '/api/merchant/orders',
       checkoutEndpoint: '/api/checkout/orders',
     });
@@ -661,7 +665,7 @@ dataRouter.post('/integration/merchant-key', async (_request, response, next) =>
 
     await AppSettings.findOneAndUpdate(
       { userId },
-      { $set: { merchantApiKeyHash } },
+      { $set: { merchantApiKeyHash, merchantLastConnectedAt: null } },
       { upsert: true, runValidators: true, setDefaultsOnInsert: true },
     );
 

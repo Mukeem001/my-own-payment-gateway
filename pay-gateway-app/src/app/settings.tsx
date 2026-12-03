@@ -4,6 +4,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Redirect, router } from 'expo-router';
+import appConfig from '../../app.json';
 import { ApiErrorState, CustomHeader, LoadingIndicator } from '@/components/fintech-ui';
 import { colors, spacing } from '@/constants/design';
 import { api, getApiBaseUrl } from '@/services/api';
@@ -188,16 +189,56 @@ export default function SettingsScreen() {
           {integrationError ? <ApiErrorState message={integrationError} onRetry={refreshIntegration} /> : null}
           {integration?.configured ? (
             <View style={styles.integrationConfigured}>
-              <View style={styles.integrationBadge}>
-                <Ionicons name="checkmark-circle" size={14} color={colors.success} />
-                <Text style={styles.integrationBadgeText}>Merchant API key active</Text>
+              <View style={styles.integrationBadges}>
+                <View style={styles.integrationBadge}>
+                  <Ionicons name="checkmark-circle" size={14} color={colors.success} />
+                  <Text style={styles.integrationBadgeText}>Merchant API key active</Text>
+                </View>
+                {integration.websiteConnected ? (
+                  <View style={[styles.integrationBadge, styles.websiteConnectedBadge]}>
+                    <Ionicons name="globe-outline" size={14} color={colors.success} />
+                    <Text style={styles.integrationBadgeText}>Website connected</Text>
+                  </View>
+                ) : (
+                  <View style={[styles.integrationBadge, styles.websiteDisconnectedBadge]}>
+                    <Ionicons name="globe-outline" size={14} color={colors.warning} />
+                    <Text style={styles.websiteDisconnectedText}>Website not connected</Text>
+                  </View>
+                )}
               </View>
+              {integration.websiteConnected && integration.lastWebsiteConnection ? (
+                <Text style={styles.integrationKeyHint}>
+                  Last website API request: {new Date(integration.lastWebsiteConnection).toLocaleString()}
+                </Text>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Refresh website connection status"
+                onPress={() => { void refreshIntegration(); }}
+                style={styles.refreshIntegrationButton}
+              >
+                <Ionicons name="refresh-outline" size={13} color={colors.primaryLight} />
+                <Text style={styles.refreshIntegrationText}>Refresh connection status</Text>
+              </Pressable>
             </View>
           ) : (
-            <Text style={styles.integrationWarning}>
-              No merchant API key is active for this account yet. Generate one below.
-            </Text>
+            <View style={styles.integrationConfigured}>
+              <View style={[styles.integrationBadge, styles.websiteDisconnectedBadge]}>
+                <Ionicons name="globe-outline" size={14} color={colors.warning} />
+                <Text style={styles.websiteDisconnectedText}>Website not connected</Text>
+              </View>
+              <Text style={styles.integrationWarning}>
+                No merchant API key is active for this account yet. Generate one below to connect your website.
+              </Text>
+            </View>
           )}
+          {integration && !integration.websiteConnected ? (
+            <Text style={styles.integrationKeyHint}>
+              {integration.configured
+                ? 'Add the server values below to your website backend, then make a request using the Merchant API key.'
+                : 'Generate a key, add the server values to your website backend, then make a request to complete the connection.'}
+            </Text>
+          ) : null}
           <CopyRow
             label="Gateway API URL"
             value={apiBaseUrl}
@@ -234,17 +275,26 @@ export default function SettingsScreen() {
           </Text>
           <Pressable
             accessibilityRole="button"
-            disabled={generatingMerchantApiKey}
+            disabled={generatingMerchantApiKey || integrationLoading || Boolean(integrationError)}
             onPress={confirmMerchantApiKeyGeneration}
-            style={[styles.copyEnvButton, generatingMerchantApiKey && styles.saveButtonDisabled]}
+            style={[
+              styles.copyEnvButton,
+              (generatingMerchantApiKey || integrationLoading || Boolean(integrationError)) && styles.saveButtonDisabled,
+            ]}
           >
             <Ionicons name="key-outline" size={15} color={colors.card} />
             <Text style={styles.copyEnvText}>
-              {generatingMerchantApiKey
+              {integrationLoading
+                ? 'Checking website status…'
+                : integrationError
+                  ? 'Retry status to connect'
+                  : generatingMerchantApiKey
                 ? 'Generating…'
                 : integration?.configured
-                  ? 'Generate / rotate API key'
-                  : 'Generate merchant API key'}
+                  ? integration.websiteConnected || generatedMerchantApiKey
+                    ? 'Generate / rotate API key'
+                    : 'Generate key to connect website'
+                  : 'Connect website'}
             </Text>
           </Pressable>
           <Pressable
@@ -254,7 +304,11 @@ export default function SettingsScreen() {
             style={[styles.copyEnvButton, !generatedMerchantApiKey && styles.saveButtonDisabled]}
           >
             <Ionicons name="copy-outline" size={15} color={colors.card} />
-            <Text style={styles.copyEnvText}>Copy server .env values</Text>
+            <Text style={styles.copyEnvText}>
+              {integration && !integration.websiteConnected
+                ? 'Copy details to connect website'
+                : 'Copy server .env values'}
+            </Text>
           </Pressable>
         </View>
         <Text style={styles.section}>Website payment approval</Text>
@@ -332,7 +386,7 @@ export default function SettingsScreen() {
         </View>
         <View style={styles.about}>
           <Text style={styles.aboutTitle}>Pay Gateway</Text>
-          <Text style={styles.aboutText}>Version 1.0.0 · Account data synced to backend</Text>
+          <Text style={styles.aboutText}>Version {appConfig.expo.version} · Account data synced to backend</Text>
           <Text style={styles.aboutText}>Smart Payment Monitoring</Text>
         </View>
       </ScrollView>
@@ -411,8 +465,14 @@ const styles = StyleSheet.create({
   testText: { color: colors.text, fontSize: 11, fontWeight: '600' },
   integrationCard: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 14, marginBottom: 17 },
   integrationConfigured: { marginBottom: 4 },
+  integrationBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   integrationBadge: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.primaryTint, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 5, marginBottom: 6 },
   integrationBadgeText: { color: colors.success, fontSize: 10, fontWeight: '800' },
+  websiteConnectedBadge: { backgroundColor: '#E8F6EF' },
+  websiteDisconnectedBadge: { backgroundColor: '#FFF4DF' },
+  websiteDisconnectedText: { color: colors.warning, fontSize: 10, fontWeight: '800' },
+  refreshIntegrationButton: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 6 },
+  refreshIntegrationText: { color: colors.primaryLight, fontSize: 10, fontWeight: '700' },
   integrationWarning: { color: colors.warning, fontSize: 11, lineHeight: 16, marginBottom: 8 },
   integrationKeyHint: { color: colors.muted, fontSize: 10, lineHeight: 15, marginBottom: 8 },
   copyRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },

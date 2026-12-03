@@ -17,6 +17,10 @@ export const requireMerchantApiKey: RequestHandler = async (request, response, n
       .select('userId')
       .lean();
     if (settings) {
+      await AppSettings.updateOne(
+        { merchantApiKeyHash: keyHash },
+        { $set: { merchantLastConnectedAt: new Date() } },
+      );
       response.locals.merchantUserId = settings.userId.toString();
       next();
       return;
@@ -34,6 +38,11 @@ export const requireMerchantApiKey: RequestHandler = async (request, response, n
       return;
     }
 
+    await AppSettings.findOneAndUpdate(
+      { userId: env.merchantUserId },
+      { $set: { merchantLastConnectedAt: new Date() } },
+      { upsert: true, runValidators: true, setDefaultsOnInsert: true },
+    );
     response.locals.merchantUserId = env.merchantUserId;
     next();
   } catch (error) {
