@@ -15,6 +15,8 @@ This folder contains the standalone API and MongoDB connection for Pay Gateway. 
 4. Start the API with `npm run dev`.
 5. Check `http://localhost:4000/api/health`.
 
+The repository's GitHub Actions workflow pings the Render health endpoint every 10 minutes to reduce free-instance spin-downs. Scheduled runs are best-effort and can be delayed; this does not guarantee uninterrupted uptime. The workflow must be present on the default branch and GitHub Actions must be enabled.
+
 Authentication:
 
 - `POST /api/auth/register` and `POST /api/auth/login` accept an email address or mobile number as the identifier.
