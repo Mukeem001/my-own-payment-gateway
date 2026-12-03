@@ -8,6 +8,7 @@ import { User } from '../models/user.model';
 import {
   createUpiQr,
   expirePaymentOrders,
+  getPaymentOrderSettings,
   isMerchantPaymentConfigured,
   newPaymentReference,
   parseAmountPaise,
@@ -43,7 +44,10 @@ function checkoutTokenFor(userId: string, merchantOrderId: string) {
 async function checkoutPayload(
   order: {
     _id: Types.ObjectId;
+    userId: Types.ObjectId;
     referenceId: string;
+    upiMerchantVpa?: string;
+    upiMerchantName?: string;
     merchantOrderId?: string;
     baseAmountPaise?: number;
     adjustmentPaise?: number;
@@ -55,9 +59,16 @@ async function checkoutPayload(
   },
   checkoutToken: string,
 ) {
-  const qr = order.status === 'pending'
-    ? await createUpiQr(order.amountPaise, order.referenceId)
-    : null;
+  let qr = null;
+  if (order.status === 'pending') {
+    const paymentSettings = order.upiMerchantVpa && order.upiMerchantName
+      ? {
+          upiMerchantVpa: order.upiMerchantVpa,
+          upiMerchantName: order.upiMerchantName,
+        }
+      : await getPaymentOrderSettings(order.userId.toString());
+    qr = await createUpiQr(order.amountPaise, order.referenceId, paymentSettings);
+  }
   return {
     orderId: order._id.toString(),
     referenceId: order.referenceId,
@@ -106,13 +117,14 @@ merchantOrdersRouter.post('/', requireMerchantApiKey, async (request, response, 
     });
     return;
   }
-  if (!isMerchantPaymentConfigured()) {
-    response.status(503).json({ error: 'Direct UPI QR is not configured on the backend.' });
-    return;
-  }
-
   const userId = response.locals.merchantUserId as string;
   try {
+    const paymentSettings = await getPaymentOrderSettings(userId);
+    if (!isMerchantPaymentConfigured(paymentSettings)) {
+      response.status(503).json({ error: 'Direct UPI QR is not configured in the merchant account settings.' });
+      return;
+    }
+
     const userExists = await User.exists({ _id: userId });
     if (!userExists) {
       response.status(503).json({ error: 'The configured merchant account is not available.' });
@@ -162,11 +174,13 @@ merchantOrdersRouter.post('/', requireMerchantApiKey, async (request, response, 
       const referenceId = newPaymentReference();
       const expiresAt = new Date(now.getTime() + PAYMENT_ORDER_TTL_MS);
       try {
-        const qr = await createUpiQr(uniqueAmount.amountPaise, referenceId);
+        const qr = await createUpiQr(uniqueAmount.amountPaise, referenceId, paymentSettings);
         const order = await PaymentOrder.create({
           userId,
           referenceId,
           amountPaise: uniqueAmount.amountPaise,
+          upiMerchantVpa: paymentSettings.upiMerchantVpa,
+          upiMerchantName: paymentSettings.upiMerchantName,
           baseAmountPaise,
           adjustmentPaise: uniqueAmount.adjustmentPaise,
           merchantOrderId,

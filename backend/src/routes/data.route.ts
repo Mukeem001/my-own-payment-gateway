@@ -1,11 +1,19 @@
 import { Router } from 'express';
 import { Types } from 'mongoose';
+import { env } from '../config/env';
 import { requireAuth } from '../middleware/auth.middleware';
 import { AppSettings } from '../models/app-settings.model';
 import { MonitorSettings } from '../models/monitor-settings.model';
 import { NotificationRecord } from '../models/notification.model';
 import { TransactionRecord } from '../models/transaction.model';
-import { matchCreditAlertToOrder } from '../services/payment-order.service';
+import {
+  matchCreditAlertToOrder,
+  resolvePaymentOrderSettings,
+} from '../services/payment-order.service';
+import {
+  filterSupportedNotificationApps,
+  SUPPORTED_NOTIFICATION_APP_PACKAGES,
+} from '../utils/supported-notification-apps';
 
 const dataRouter = Router();
 const MAX_SYNC_BATCH = 300;
@@ -13,7 +21,17 @@ const senderPattern = /^[A-Za-z0-9._-]{2,32}$/;
 const sourceIdPattern = /^[A-Za-z0-9_-]{1,128}$/;
 const referencePattern = /^[A-Za-z0-9/_-]{1,64}$/;
 const packageNamePattern = /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/;
+const merchantVpaPattern = /^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$/;
 const directionValues = new Set(['credit', 'debit']);
+const visibleTransactionOriginFilter = {
+  $or: [
+    { origin: { $ne: 'notification' } },
+    {
+      origin: 'notification',
+      sourcePackage: { $in: [...SUPPORTED_NOTIFICATION_APP_PACKAGES] },
+    },
+  ],
+};
 const istDateFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata',
   year: 'numeric',
@@ -148,7 +166,12 @@ async function getSummary(userId: string) {
   const weekStart = new Date(todayUtc - (5 * 60 + 30) * 60_000 - 6 * 86_400_000);
 
   const [result = { totals: [], statuses: [], weekly: [] }] = await TransactionRecord.aggregate([
-    { $match: { userId: new Types.ObjectId(userId) } },
+    {
+      $match: {
+        userId: new Types.ObjectId(userId),
+        ...visibleTransactionOriginFilter,
+      },
+    },
     {
       $facet: {
         totals: [
@@ -228,7 +251,7 @@ async function getSummary(userId: string) {
     const date = new Date(todayUtc - (6 - index) * 86_400_000).toISOString().slice(0, 10);
     return { date, total: totalsByDay.get(date) ?? 0 };
   });
-  const recent = await TransactionRecord.find({ userId })
+  const recent = await TransactionRecord.find({ userId, ...visibleTransactionOriginFilter })
     .sort({ occurredAt: -1 })
     .limit(5)
     .lean();
@@ -272,7 +295,10 @@ dataRouter.get('/wallet', async (_request, response, next) => {
 
 dataRouter.get('/transactions', async (_request, response, next) => {
   try {
-    const records = await TransactionRecord.find({ userId: response.locals.userId })
+    const records = await TransactionRecord.find({
+      userId: response.locals.userId,
+      ...visibleTransactionOriginFilter,
+    })
       .sort({ occurredAt: -1 })
       .limit(500)
       .lean();
@@ -286,9 +312,13 @@ dataRouter.get('/transactions/:id', async (request, response, next) => {
   try {
     const id = request.params.id;
     const record = await TransactionRecord.findOne(
-      Types.ObjectId.isValid(id)
-        ? { _id: id, userId: response.locals.userId }
-        : { sourceId: id.startsWith('sms-') ? id.slice(4) : id, userId: response.locals.userId },
+      {
+        ...(Types.ObjectId.isValid(id)
+          ? { _id: id }
+          : { sourceId: id.startsWith('sms-') ? id.slice(4) : id }),
+        userId: response.locals.userId,
+        ...visibleTransactionOriginFilter,
+      },
     ).lean();
     if (!record) {
       response.status(404).json({ error: 'Transaction not found.' });
@@ -356,6 +386,7 @@ async function persistParsedTransactions(userId: string, items: SyncItem[]) {
         record.amount,
         record.occurredAt,
         record._id,
+        settings?.websiteOrderAutoApproval ?? env.websiteOrderAutoConfirmMatches,
       );
       if (order && settings?.paymentAlerts !== false) {
         notifications.push({
@@ -433,8 +464,14 @@ dataRouter.post('/transactions/notification-sync', async (request, response, nex
   try {
     const userId = response.locals.userId as string;
     const monitorSettings = await MonitorSettings.findOne({ userId }).lean();
-    const allowedApps = new Set(monitorSettings?.authorizedNotificationApps ?? []);
-    if (items.some((item) => !item.sourcePackage || !allowedApps.has(item.sourcePackage))) {
+    const allowedApps = new Set(
+      filterSupportedNotificationApps(monitorSettings?.authorizedNotificationApps),
+    );
+    if (items.some((item) =>
+      !item.sourcePackage ||
+      !SUPPORTED_NOTIFICATION_APP_PACKAGES.has(item.sourcePackage) ||
+      !allowedApps.has(item.sourcePackage),
+    )) {
       response.status(403).json({ error: 'Sync includes an app that is not authorized in your settings.' });
       return;
     }
@@ -507,7 +544,7 @@ dataRouter.get('/monitor/settings', async (_request, response, next) => {
     const settings = await MonitorSettings.findOne({ userId: response.locals.userId }).lean();
     response.json({
       authorizedSenders: settings?.authorizedSenders ?? [],
-      authorizedNotificationApps: settings?.authorizedNotificationApps ?? [],
+      authorizedNotificationApps: filterSupportedNotificationApps(settings?.authorizedNotificationApps),
     });
   } catch (error) {
     next(error);
@@ -548,10 +585,11 @@ dataRouter.put('/monitor/settings', async (request, response, next) => {
       !apps.every((app) =>
         typeof app === 'string' &&
         app.length <= 255 &&
-        packageNamePattern.test(app.trim()),
+        packageNamePattern.test(app.trim()) &&
+        SUPPORTED_NOTIFICATION_APP_PACKAGES.has(app.trim()),
       )
     ) {
-      response.status(400).json({ error: 'Provide up to 20 valid authorized Android app package names.' });
+      response.status(400).json({ error: 'Choose only supported payment apps from the app list.' });
       return;
     }
     updates.authorizedNotificationApps = [...new Set(apps.map((app) => app.trim()))];
@@ -573,7 +611,7 @@ dataRouter.put('/monitor/settings', async (request, response, next) => {
     ).lean();
     response.json({
       authorizedSenders: settings.authorizedSenders,
-      authorizedNotificationApps: settings.authorizedNotificationApps ?? [],
+      authorizedNotificationApps: filterSupportedNotificationApps(settings.authorizedNotificationApps),
     });
   } catch (error) {
     next(error);
@@ -583,9 +621,11 @@ dataRouter.put('/monitor/settings', async (request, response, next) => {
 dataRouter.get('/settings', async (_request, response, next) => {
   try {
     const settings = await AppSettings.findOne({ userId: response.locals.userId }).lean();
+    const paymentSettings = resolvePaymentOrderSettings(settings);
     response.json({
       paymentAlerts: settings?.paymentAlerts ?? true,
       syncAlerts: settings?.syncAlerts ?? true,
+      ...paymentSettings,
     });
   } catch (error) {
     next(error);
@@ -594,24 +634,71 @@ dataRouter.get('/settings', async (_request, response, next) => {
 
 dataRouter.put('/settings', async (request, response, next) => {
   const body: unknown = request.body;
-  if (
-    !isRecord(body) ||
-    typeof body.paymentAlerts !== 'boolean' ||
-    typeof body.syncAlerts !== 'boolean'
-  ) {
-    response.status(400).json({ error: 'paymentAlerts and syncAlerts must be boolean values.' });
+  if (!isRecord(body)) {
+    response.status(400).json({ error: 'Provide one or more valid settings.' });
+    return;
+  }
+
+  const updates: {
+    paymentAlerts?: boolean;
+    syncAlerts?: boolean;
+    websiteOrderAutoApproval?: boolean;
+    websiteOrderManualApproval?: boolean;
+    upiMerchantVpa?: string;
+    upiMerchantName?: string;
+  } = {};
+  const booleanSettings = [
+    'paymentAlerts',
+    'syncAlerts',
+    'websiteOrderAutoApproval',
+    'websiteOrderManualApproval',
+  ] as const;
+  for (const key of booleanSettings) {
+    if (key in body) {
+      if (typeof body[key] !== 'boolean') {
+        response.status(400).json({ error: `${key} must be a boolean value.` });
+        return;
+      }
+      updates[key] = body[key];
+    }
+  }
+  if ('upiMerchantVpa' in body) {
+    if (
+      typeof body.upiMerchantVpa !== 'string' ||
+      !merchantVpaPattern.test(body.upiMerchantVpa.trim())
+    ) {
+      response.status(400).json({ error: 'Provide a valid UPI merchant VPA.' });
+      return;
+    }
+    updates.upiMerchantVpa = body.upiMerchantVpa.trim();
+  }
+  if ('upiMerchantName' in body) {
+    if (
+      typeof body.upiMerchantName !== 'string' ||
+      body.upiMerchantName.trim().length < 1 ||
+      body.upiMerchantName.trim().length > 80
+    ) {
+      response.status(400).json({ error: 'UPI merchant name must be between 1 and 80 characters.' });
+      return;
+    }
+    updates.upiMerchantName = body.upiMerchantName.trim();
+  }
+  if (Object.keys(updates).length === 0) {
+    response.status(400).json({ error: 'Provide one or more valid settings.' });
     return;
   }
 
   try {
     const settings = await AppSettings.findOneAndUpdate(
       { userId: response.locals.userId },
-      { $set: { paymentAlerts: body.paymentAlerts, syncAlerts: body.syncAlerts } },
+      { $set: updates },
       { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true },
     ).lean();
+    const paymentSettings = resolvePaymentOrderSettings(settings);
     response.json({
       paymentAlerts: settings.paymentAlerts,
       syncAlerts: settings.syncAlerts,
+      ...paymentSettings,
     });
   } catch (error) {
     next(error);

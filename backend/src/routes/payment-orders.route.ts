@@ -5,6 +5,7 @@ import { PaymentOrder } from '../models/payment-order.model';
 import {
   createUpiQr,
   expirePaymentOrders,
+  getPaymentOrderSettings,
   isMerchantPaymentConfigured,
   newPaymentReference,
   parseAmountPaise,
@@ -40,6 +41,7 @@ paymentOrdersRouter.get('/', async (_request, response, next) => {
 });
 
 paymentOrdersRouter.post('/', async (request, response, next) => {
+  const userId = response.locals.userId as string;
   const body: unknown = request.body;
   const amountPaise =
     typeof body === 'object' && body !== null && !Array.isArray(body) && 'amount' in body
@@ -49,25 +51,27 @@ paymentOrdersRouter.post('/', async (request, response, next) => {
     response.status(400).json({ error: 'Amount must be between ₹1 and ₹1,000,000 with at most 2 decimal places.' });
     return;
   }
-  if (!isMerchantPaymentConfigured()) {
+  const paymentSettings = await getPaymentOrderSettings(userId);
+  if (!isMerchantPaymentConfigured(paymentSettings)) {
     response.status(503).json({
-      error: 'UPI QR is not configured. Set a valid UPI_MERCHANT_VPA and UPI_MERCHANT_NAME in the backend .env.',
+      error: 'UPI QR is not configured. Set a valid merchant VPA and name in Settings.',
     });
     return;
   }
 
-  const userId = response.locals.userId as string;
   const referenceId = newPaymentReference();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + PAYMENT_ORDER_TTL_MS);
 
   try {
     await expirePaymentOrders(undefined, now);
-    const qr = await createUpiQr(amountPaise, referenceId);
+    const qr = await createUpiQr(amountPaise, referenceId, paymentSettings);
     const order = await PaymentOrder.create({
       userId,
       referenceId,
       amountPaise,
+      upiMerchantVpa: paymentSettings.upiMerchantVpa,
+      upiMerchantName: paymentSettings.upiMerchantName,
       status: 'pending',
       active: true,
       expiresAt,
@@ -100,9 +104,14 @@ paymentOrdersRouter.get('/:id', async (request, response, next) => {
       response.status(404).json({ error: 'Payment order not found.' });
       return;
     }
-    const qr = order.status === 'pending'
-      ? await createUpiQr(order.amountPaise, order.referenceId)
-      : undefined;
+    let qr;
+    if (order.status === 'pending') {
+      const paymentSettings = await getPaymentOrderSettings(userId);
+      qr = await createUpiQr(order.amountPaise, order.referenceId, {
+        upiMerchantVpa: order.upiMerchantVpa ?? paymentSettings.upiMerchantVpa,
+        upiMerchantName: order.upiMerchantName ?? paymentSettings.upiMerchantName,
+      });
+    }
     response.json(serializePaymentOrder(order, qr));
   } catch (error) {
     next(error);
@@ -117,6 +126,7 @@ paymentOrdersRouter.post('/:id/confirm', async (request, response, next) => {
 
   try {
     const userId = response.locals.userId as string;
+    const paymentSettings = await getPaymentOrderSettings(userId);
     const now = new Date();
     await expirePaymentOrders(userId, now);
     const filter = {
@@ -133,9 +143,13 @@ paymentOrdersRouter.post('/:id/confirm', async (request, response, next) => {
       response.json(serializePaymentOrder(existingOrder));
       return;
     }
-    if (!canMerchantConfirmWebsiteOrder(existingOrder, now)) {
+    if (!canMerchantConfirmWebsiteOrder(
+      existingOrder,
+      now,
+      paymentSettings.websiteOrderManualApproval,
+    )) {
       response.status(409).json({
-        error: 'Only an unexpired, alert-matched website order can be manually confirmed.',
+        error: 'Manual approval is disabled or this order is not an unexpired, alert-matched website order.',
       });
       return;
     }

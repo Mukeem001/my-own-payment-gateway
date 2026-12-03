@@ -5,6 +5,8 @@ const paymentOrderSchema = new Schema(
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     referenceId: { type: String, required: true, maxlength: 32, unique: true },
     amountPaise: { type: Number, required: true, min: 100, max: 100_000_000 },
+    upiMerchantVpa: { type: String, maxlength: 323 },
+    upiMerchantName: { type: String, maxlength: 80 },
     baseAmountPaise: { type: Number, min: 100, max: 100_000_000 },
     adjustmentPaise: { type: Number, min: 0, max: 99 },
     merchantOrderId: { type: String, trim: true, maxlength: 100 },

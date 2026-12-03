@@ -1,6 +1,7 @@
 export function canMerchantConfirmWebsiteOrder(
   order: { status: string; active: boolean; expiresAt: Date },
   now = new Date(),
+  manualApprovalEnabled = true,
 ) {
-  return order.status === 'sms_candidate' && order.active && order.expiresAt > now;
+  return manualApprovalEnabled && order.status === 'sms_candidate' && order.active && order.expiresAt > now;
 }

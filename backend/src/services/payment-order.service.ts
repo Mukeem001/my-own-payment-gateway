@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import { Types } from 'mongoose';
 import { env } from '../config/env';
+import { AppSettings } from '../models/app-settings.model';
 import { PaymentOrder } from '../models/payment-order.model';
 import { getAlertMatchUpdate } from '../utils/payment-order-matching';
 
@@ -9,8 +10,33 @@ export const PAYMENT_ORDER_TTL_MS = 30 * 60 * 1000;
 
 const merchantVpaPattern = /^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$/;
 
-export function isMerchantPaymentConfigured() {
-  return merchantVpaPattern.test(env.upiMerchantVpa) && env.upiMerchantName.length > 0;
+type SavedPaymentSettings = {
+  upiMerchantVpa?: string;
+  upiMerchantName?: string;
+  websiteOrderAutoApproval?: boolean;
+  websiteOrderManualApproval?: boolean;
+} | null | undefined;
+
+export function resolvePaymentOrderSettings(settings: SavedPaymentSettings) {
+  return {
+    upiMerchantVpa: settings?.upiMerchantVpa ?? env.upiMerchantVpa,
+    upiMerchantName: settings?.upiMerchantName ?? env.upiMerchantName,
+    websiteOrderAutoApproval:
+      settings?.websiteOrderAutoApproval ?? env.websiteOrderAutoConfirmMatches,
+    websiteOrderManualApproval: settings?.websiteOrderManualApproval ?? true,
+  };
+}
+
+export async function getPaymentOrderSettings(userId: string) {
+  const settings = await AppSettings.findOne({ userId }).lean();
+  return resolvePaymentOrderSettings(settings);
+}
+
+export function isMerchantPaymentConfigured(settings: {
+  upiMerchantVpa: string;
+  upiMerchantName: string;
+}) {
+  return merchantVpaPattern.test(settings.upiMerchantVpa) && settings.upiMerchantName.trim().length > 0;
 }
 
 export function parseAmountPaise(value: unknown): number | null {
@@ -36,10 +62,14 @@ export async function expirePaymentOrders(userId?: string, now = new Date()) {
   );
 }
 
-export async function createUpiQr(amountPaise: number, referenceId: string) {
+export async function createUpiQr(
+  amountPaise: number,
+  referenceId: string,
+  settings: { upiMerchantVpa: string; upiMerchantName: string },
+) {
   const params = new URLSearchParams({
-    pa: env.upiMerchantVpa,
-    pn: env.upiMerchantName,
+    pa: settings.upiMerchantVpa,
+    pn: settings.upiMerchantName,
     tr: referenceId,
     tn: `Payment ${referenceId}`,
     am: (amountPaise / 100).toFixed(2),
@@ -49,7 +79,7 @@ export async function createUpiQr(amountPaise: number, referenceId: string) {
   const qrCodeDataUrl = await QRCode.toDataURL(upiUri, {
     errorCorrectionLevel: 'M',
     margin: 2,
-    width: 320,
+    width: 640,
   });
   return { upiUri, qrCodeDataUrl };
 }
@@ -63,6 +93,7 @@ export async function matchCreditAlertToOrder(
   amount: number,
   occurredAt: Date,
   transactionId: Types.ObjectId,
+  autoConfirmWebsiteOrders: boolean,
 ) {
   const amountPaise = Math.round(amount * 100);
   const now = new Date();
@@ -75,10 +106,10 @@ export async function matchCreditAlertToOrder(
       active: true,
       createdAt: { $lte: occurredAt },
       expiresAt: { $gte: new Date(Math.max(occurredAt.getTime(), now.getTime())) },
-      ...(env.websiteOrderAutoConfirmMatches ? { merchantOrderId: { $type: 'string' } } : {}),
+      ...(autoConfirmWebsiteOrders ? { merchantOrderId: { $type: 'string' } } : {}),
     },
     getAlertMatchUpdate(
-      env.websiteOrderAutoConfirmMatches,
+      autoConfirmWebsiteOrders,
       transactionId,
       now,
     ),
