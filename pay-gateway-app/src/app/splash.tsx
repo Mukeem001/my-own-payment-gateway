@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,6 +9,7 @@ import { useAuth } from '@/hooks/use-auth';
 
 export default function SplashScreen() {
   const { isReady, user } = useAuth();
+  const appVersion = Constants.expoConfig?.version ?? '1.0.0';
 
   useEffect(() => {
     if (!isReady) return;
@@ -23,7 +25,10 @@ export default function SplashScreen() {
         <Text style={styles.tagline}>Smart Payment Monitoring</Text>
         <View style={styles.loading}><ActivityIndicator color={colors.primaryLight} /><Text style={styles.loadingText}>Preparing your workspace</Text></View>
       </View>
-      <Text style={styles.version}>PAYMENTS, WITH CLARITY</Text>
+      <View style={styles.footer}>
+        <Text style={styles.versionLabel}>Version {appVersion}</Text>
+        <Text style={styles.brandLine}>PAYMENTS, WITH CLARITY</Text>
+      </View>
     </SafeAreaView>
   );
 }
@@ -36,5 +41,7 @@ const styles = StyleSheet.create({
   tagline: { color: colors.muted, fontSize: 13, marginTop: 7 },
   loading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 54 },
   loadingText: { color: colors.muted, fontSize: 12 },
-  version: { position: 'absolute', bottom: 30, color: colors.faint, fontSize: 10, letterSpacing: 1.4 },
+  footer: { position: 'absolute', bottom: 24, alignItems: 'center', gap: 5 },
+  versionLabel: { color: colors.muted, fontSize: 11, fontWeight: '600' },
+  brandLine: { color: colors.faint, fontSize: 9, letterSpacing: 1.4 },
 });

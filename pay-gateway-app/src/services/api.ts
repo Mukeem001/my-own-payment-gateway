@@ -1,6 +1,7 @@
 import type {
   AppNotification,
   DashboardData,
+  IntegrationSettings,
   MonitorSettings,
   PaymentOrder,
   Transaction,
@@ -102,6 +103,9 @@ export const api = {
   health: () => request<{ status: string; database: string; timestamp: string }>('/api/health'),
   dashboard: () => request<DashboardData>('/api/dashboard'),
   paymentOrders: () => request<PaymentOrder[]>('/api/payment-orders'),
+  websiteOrders: () => request<PaymentOrder[]>('/api/payment-orders?source=website'),
+  confirmWebsiteOrder: (id: string) =>
+    request<PaymentOrder>(`/api/payment-orders/${encodeURIComponent(id)}/confirm`, { method: 'POST' }),
   createPaymentOrder: (amount: number) =>
     request<PaymentOrder>('/api/payment-orders', {
       method: 'POST',
@@ -150,6 +154,7 @@ export const api = {
   saveMonitorSettings: (settings: MonitorSettings) =>
     request<MonitorSettings>('/api/monitor/settings', { method: 'PUT', body: JSON.stringify(settings) }),
   settings: () => request<UserSettings>('/api/settings'),
-  saveSettings: (settings: UserSettings) =>
+  integration: () => request<IntegrationSettings>('/api/integration'),
+  saveSettings: (settings: Partial<UserSettings>) =>
     request<UserSettings>('/api/settings', { method: 'PUT', body: JSON.stringify(settings) }),
 };

@@ -1,27 +1,71 @@
 import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Redirect, router } from 'expo-router';
 import { ApiErrorState, CustomHeader, LoadingIndicator } from '@/components/fintech-ui';
 import { colors, spacing } from '@/constants/design';
-import { api } from '@/services/api';
+import { api, getApiBaseUrl } from '@/services/api';
 import { useApiResource } from '@/hooks/use-api-resource';
-import type { UserSettings } from '@/types/payment';
 import { useAuth } from '@/hooks/use-auth';
 
 export default function SettingsScreen() {
   const { user, isReady } = useAuth();
   const { data: preferences, setData, loading: preferencesLoading, error: preferencesError, refresh } = useApiResource(api.settings);
+  const {
+    data: integration,
+    loading: integrationLoading,
+    error: integrationError,
+    refresh: refreshIntegration,
+  } = useApiResource(api.integration);
   const [savingPreference, setSavingPreference] = useState(false);
   const [preferenceError, setPreferenceError] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [connection, setConnection] = useState('Not tested');
+  const [merchantVpaDraft, setMerchantVpaDraft] = useState<string | null>(null);
+  const [merchantNameDraft, setMerchantNameDraft] = useState<string | null>(null);
   const paymentAlerts = preferences?.paymentAlerts ?? true;
   const syncAlerts = preferences?.syncAlerts ?? true;
+  const websiteOrderAutoApproval = preferences?.websiteOrderAutoApproval ?? false;
+  const websiteOrderManualApproval = preferences?.websiteOrderManualApproval ?? true;
 
-  const savePreference = async (key: keyof UserSettings, value: boolean) => {
-    const previous = preferences ?? { paymentAlerts: true, syncAlerts: true };
+  const merchantVpa = merchantVpaDraft ?? preferences?.upiMerchantVpa ?? '';
+  const merchantName = merchantNameDraft ?? preferences?.upiMerchantName ?? '';
+
+  const copyText = async (label: string, value: string) => {
+    if (!value) {
+      Alert.alert(label, 'This value is not configured in the backend.');
+      return;
+    }
+    await Clipboard.setStringAsync(value);
+    Alert.alert('Copied', `${label} copied to clipboard.`);
+  };
+
+  let apiBaseUrl = '';
+  try {
+    apiBaseUrl = getApiBaseUrl();
+  } catch {
+    apiBaseUrl = '';
+  }
+
+  const websiteEnvTemplate = [
+    `PAY_GATEWAY_URL=${apiBaseUrl}`,
+    `PAY_GATEWAY_API_KEY=${integration?.merchantApiKey ?? ''}`,
+  ].join('\n');
+
+  const savePreference = async (
+    key: 'paymentAlerts' | 'syncAlerts' | 'websiteOrderAutoApproval' | 'websiteOrderManualApproval',
+    value: boolean,
+  ) => {
+    const previous = preferences ?? {
+      paymentAlerts: true,
+      syncAlerts: true,
+      websiteOrderAutoApproval: false,
+      websiteOrderManualApproval: true,
+      upiMerchantVpa: '',
+      upiMerchantName: '',
+    };
     const updated = { ...previous, [key]: value };
     setData(updated);
     setPreferenceError('');
@@ -32,6 +76,24 @@ export default function SettingsScreen() {
     } catch (error) {
       setData(previous);
       setPreferenceError(error instanceof Error ? error.message : 'Could not save your preference.');
+    } finally {
+      setSavingPreference(false);
+    }
+  };
+
+  const saveMerchantSettings = async () => {
+    setPreferenceError('');
+    setSavingPreference(true);
+    try {
+      const saved = await api.saveSettings({
+        upiMerchantVpa: merchantVpa.trim(),
+        upiMerchantName: merchantName.trim(),
+      });
+      setData((current) => ({ ...current, ...saved }));
+      setMerchantVpaDraft(merchantVpa.trim());
+      setMerchantNameDraft(merchantName.trim());
+    } catch (error) {
+      setPreferenceError(error instanceof Error ? error.message : 'Could not save merchant details.');
     } finally {
       setSavingPreference(false);
     }
@@ -85,6 +147,128 @@ export default function SettingsScreen() {
             {connecting ? <LoadingIndicator label="Checking API…" /> : <Text style={styles.testText}>Test connection</Text>}
           </Pressable>
         </View>
+        <Text style={styles.section}>Website integration</Text>
+        <View style={styles.integrationCard}>
+          {integrationLoading ? <LoadingIndicator label="Loading integration values…" /> : null}
+          {integrationError ? <ApiErrorState message={integrationError} onRetry={refreshIntegration} /> : null}
+          {integration?.configured ? (
+            <View style={styles.integrationConfigured}>
+              <View style={styles.integrationBadge}>
+                <Ionicons name="checkmark-circle" size={14} color={colors.success} />
+                <Text style={styles.integrationBadgeText}>Configured</Text>
+              </View>
+            </View>
+          ) : (
+            <Text style={styles.integrationWarning}>
+              Backend merchant values are not configured for this account. Set MERCHANT_API_KEY and MERCHANT_USER_ID in the backend environment.
+            </Text>
+          )}
+          <CopyRow
+            label="Gateway API URL"
+            value={apiBaseUrl}
+            onCopy={() => { void copyText('Gateway API URL', apiBaseUrl); }}
+          />
+          <CopyRow
+            label="Merchant API key"
+            value={integration?.merchantApiKey ?? ''}
+            secret
+            onCopy={() => { void copyText('Merchant API key', integration?.merchantApiKey ?? ''); }}
+          />
+          <CopyRow
+            label="Merchant user ID"
+            value={integration?.merchantUserId ?? ''}
+            onCopy={() => { void copyText('Merchant user ID', integration?.merchantUserId ?? ''); }}
+          />
+          <CopyRow
+            label="Create order endpoint"
+            value={integration?.merchantOrderEndpoint ?? '/api/merchant/orders'}
+            onCopy={() => { void copyText('Create order endpoint', integration?.merchantOrderEndpoint ?? '/api/merchant/orders'); }}
+          />
+          <CopyRow
+            label="Checkout status endpoint"
+            value={integration?.checkoutEndpoint ?? '/api/checkout/orders'}
+            onCopy={() => { void copyText('Checkout status endpoint', integration?.checkoutEndpoint ?? '/api/checkout/orders'); }}
+          />
+          <Text style={styles.securityWarning}>
+            Keep the API key on the website server only. Never put it in VITE, React, browser JavaScript, Expo public variables, or source control.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => { void copyText('Website server environment', websiteEnvTemplate); }}
+            style={styles.copyEnvButton}
+          >
+            <Ionicons name="copy-outline" size={15} color={colors.card} />
+            <Text style={styles.copyEnvText}>Copy server .env values</Text>
+          </Pressable>
+        </View>
+        <Text style={styles.section}>Website payment approval</Text>
+        <View style={styles.group}>
+          <SettingsRow
+            icon="flash-outline"
+            label="Automatic approval"
+            detail="Auto-accept website orders matched by an incoming payment alert"
+            trailing={(
+              <Switch
+                disabled={savingPreference || preferencesLoading}
+                value={websiteOrderAutoApproval}
+                onValueChange={(value) => { void savePreference('websiteOrderAutoApproval', value); }}
+                trackColor={{ false: colors.border, true: '#28648766' }}
+                thumbColor={websiteOrderAutoApproval ? colors.primaryLight : '#B7C2D1'}
+              />
+            )}
+          />
+          <SettingsRow
+            icon="checkmark-circle-outline"
+            label="Manual approval"
+            detail="Allow confirmation after you verify the credit in your bank/UPI app"
+            trailing={(
+              <Switch
+                disabled={savingPreference || preferencesLoading}
+                value={websiteOrderManualApproval}
+                onValueChange={(value) => { void savePreference('websiteOrderManualApproval', value); }}
+                trackColor={{ false: colors.border, true: '#28648766' }}
+                thumbColor={websiteOrderManualApproval ? colors.primaryLight : '#B7C2D1'}
+              />
+            )}
+          />
+          <Text style={styles.warning}>
+            Alert-based automatic approval is not bank verification and may be spoofed. Keep it off for real payments. If both options are off, matched orders will remain unapproved.
+          </Text>
+        </View>
+        <Text style={styles.section}>Merchant UPI details</Text>
+        <View style={styles.merchantCard}>
+          <Text style={styles.inputLabel}>UPI merchant VPA</Text>
+          <TextInput
+            accessibilityLabel="UPI merchant VPA"
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            onChangeText={setMerchantVpaDraft}
+            placeholder="example@bank"
+            placeholderTextColor={colors.faint}
+            style={styles.input}
+            value={merchantVpa}
+          />
+          <Text style={styles.inputLabel}>Merchant name</Text>
+          <TextInput
+            accessibilityLabel="UPI merchant name"
+            autoCapitalize="words"
+            onChangeText={setMerchantNameDraft}
+            placeholder="Your store name"
+            placeholderTextColor={colors.faint}
+            style={styles.input}
+            value={merchantName}
+          />
+          <Text style={styles.inputHint}>These details are used in newly created app and website payment QR codes.</Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={savingPreference || preferencesLoading}
+            onPress={() => { void saveMerchantSettings(); }}
+            style={[styles.saveButton, (savingPreference || preferencesLoading) && styles.saveButtonDisabled]}
+          >
+            <Text style={styles.saveButtonText}>{savingPreference ? 'Saving…' : 'Save merchant details'}</Text>
+          </Pressable>
+        </View>
         <Text style={styles.section}>Privacy</Text>
         <View style={styles.group}>
           <SettingsRow icon="chatbubble-ellipses-outline" label="SMS monitoring" detail="Explicit consent required · no silent reading" onPress={() => router.push('/(tabs)/monitor')} />
@@ -97,6 +281,42 @@ export default function SettingsScreen() {
         </View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function CopyRow({
+  label,
+  value,
+  secret = false,
+  onCopy,
+}: {
+  label: string;
+  value: string;
+  secret?: boolean;
+  onCopy: () => void;
+}) {
+  const displayValue = !value
+    ? 'Not configured'
+    : secret
+      ? `${value.slice(0, 8)}${'•'.repeat(Math.min(24, Math.max(8, value.length - 8)))}`
+      : value;
+
+  return (
+    <View style={styles.copyRow}>
+      <View style={styles.copyRowText}>
+        <Text style={styles.copyRowLabel}>{label}</Text>
+        <Text selectable style={styles.copyRowValue} numberOfLines={1}>{displayValue}</Text>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Copy ${label}`}
+        disabled={!value}
+        onPress={onCopy}
+        style={[styles.copyButton, !value && styles.copyButtonDisabled]}
+      >
+        <Ionicons name="copy-outline" size={16} color={colors.primaryLight} />
+      </Pressable>
+    </View>
   );
 }
 
@@ -133,7 +353,29 @@ const styles = StyleSheet.create({
   apiDetail: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 5 },
   testButton: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, height: 40, justifyContent: 'center', alignItems: 'center', marginTop: 12 },
   testText: { color: colors.text, fontSize: 11, fontWeight: '600' },
+  integrationCard: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 14, marginBottom: 17 },
+  integrationConfigured: { marginBottom: 4 },
+  integrationBadge: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.primaryTint, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 5, marginBottom: 6 },
+  integrationBadgeText: { color: colors.success, fontSize: 10, fontWeight: '800' },
+  integrationWarning: { color: colors.warning, fontSize: 11, lineHeight: 16, marginBottom: 8 },
+  copyRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  copyRowText: { flex: 1, paddingRight: 10 },
+  copyRowLabel: { color: colors.text, fontSize: 11, fontWeight: '700' },
+  copyRowValue: { color: colors.muted, fontSize: 10, marginTop: 4 },
+  copyButton: { width: 38, height: 38, borderRadius: 11, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  copyButtonDisabled: { opacity: 0.45 },
+  securityWarning: { color: colors.warning, fontSize: 10, lineHeight: 15, marginTop: 8 },
+  copyEnvButton: { height: 42, borderRadius: 11, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 7, marginTop: 12 },
+  copyEnvText: { color: colors.card, fontSize: 12, fontWeight: '700' },
   preferenceError: { color: colors.danger, fontSize: 12, marginTop: -10, marginBottom: 16 },
+  warning: { color: colors.warning, fontSize: 11, lineHeight: 16, paddingTop: 10, paddingBottom: 12 },
+  merchantCard: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 14, marginBottom: 17 },
+  inputLabel: { color: colors.text, fontSize: 11, fontWeight: '700', marginBottom: 6, marginTop: 4 },
+  input: { minHeight: 44, borderWidth: 1, borderColor: colors.border, borderRadius: 11, paddingHorizontal: 12, color: colors.text, fontSize: 13, marginBottom: 12 },
+  inputHint: { color: colors.muted, fontSize: 10, lineHeight: 15 },
+  saveButton: { height: 42, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryLight, marginTop: 12 },
+  saveButtonDisabled: { opacity: 0.6 },
+  saveButtonText: { color: colors.card, fontSize: 12, fontWeight: '700' },
   retry: { color: colors.primaryLight, fontWeight: '700' },
   about: { alignItems: 'center', paddingVertical: 8 },
   aboutTitle: { color: colors.text, fontSize: 13, fontWeight: '700' },

@@ -54,15 +54,33 @@ export type MonitorSettings = {
 export type UserSettings = {
   paymentAlerts: boolean;
   syncAlerts: boolean;
+  websiteOrderAutoApproval: boolean;
+  websiteOrderManualApproval: boolean;
+  upiMerchantVpa: string;
+  upiMerchantName: string;
 };
 
-export type PaymentOrderStatus = 'pending' | 'sms_candidate' | 'expired';
+export type IntegrationSettings = {
+  configured: boolean;
+  merchantUserId: string;
+  merchantApiKey: string;
+  merchantOrderEndpoint: string;
+  checkoutEndpoint: string;
+};
+
+export type PaymentOrderStatus = 'pending' | 'sms_candidate' | 'merchant_confirmed' | 'expired';
 
 export type PaymentOrder = {
   id: string;
   referenceId: string;
+  merchantOrderId?: string;
+  baseAmount?: number;
+  adjustment?: number;
   amount: number;
   status: PaymentOrderStatus;
+  merchantConfirmed?: boolean;
+  confirmationMethod?: 'merchant_manual' | 'sms_alert_auto' | null;
+  confirmedAt?: string | null;
   expiresAt: string;
   createdAt: string;
   candidateTransactionId?: string;

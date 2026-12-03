@@ -632,6 +632,26 @@ dataRouter.get('/settings', async (_request, response, next) => {
   }
 });
 
+dataRouter.get('/integration', async (_request, response, next) => {
+  try {
+    const userId = response.locals.userId as string;
+    const matchesMerchantAccount = Boolean(env.merchantUserId) && env.merchantUserId === userId;
+    const configured = matchesMerchantAccount &&
+      Boolean(env.merchantApiKey) &&
+      Boolean(env.merchantUserId);
+
+    response.json({
+      configured,
+      merchantUserId: matchesMerchantAccount ? env.merchantUserId : '',
+      merchantApiKey: configured ? env.merchantApiKey : '',
+      merchantOrderEndpoint: '/api/merchant/orders',
+      checkoutEndpoint: '/api/checkout/orders',
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 dataRouter.put('/settings', async (request, response, next) => {
   const body: unknown = request.body;
   if (!isRecord(body)) {
