@@ -7,19 +7,24 @@ the API key.
 
 ## 1. Configure the Gateway
 
-In the Pay Gateway backend environment (for example, Render), configure:
+In the Pay Gateway app, open **Settings → Website integration** and generate a
+merchant API key. Copy the new key to the website server environment. The
+displayed merchant user ID identifies the Gateway account associated with that
+key. The backend stores only a hash of the key; it is shown once in the app, so
+keep the copied value safe.
+
+The backend's `MERCHANT_API_KEY` and `MERCHANT_USER_ID` environment variables
+remain supported for existing integrations, but are not required when using a
+key generated in the app. Configure these UPI fallback values in the Pay
+Gateway backend environment (for example, Render):
 
 ```dotenv
-MERCHANT_API_KEY=<random secret, at least 32 characters>
-MERCHANT_USER_ID=<the Pay Gateway account MongoDB user ID>
 UPI_MERCHANT_VPA=<merchant VPA>
 UPI_MERCHANT_NAME=<merchant display name>
 ```
 
-Generate a key with `openssl rand -hex 32`. Set `MERCHANT_USER_ID` to the `user.id`
-returned by the authenticated `GET /api/auth/me` endpoint for the account that
-will receive and review payment alerts. Never put these values in website
-frontend environment variables such as `VITE_*` or `EXPO_PUBLIC_*`.
+Never put the merchant API key in website frontend environment variables such
+as `VITE_*` or `EXPO_PUBLIC_*`.
 
 The merchant VPA/name can also be edited in the Pay Gateway app under
 **Settings → Merchant UPI details**. Saved app settings belong to that Gateway
@@ -32,7 +37,7 @@ On the Flipkart server (not the client), set:
 
 ```dotenv
 PAY_GATEWAY_URL=https://my-own-payment-gateway.onrender.com
-PAY_GATEWAY_API_KEY=<same secret as Gateway MERCHANT_API_KEY>
+PAY_GATEWAY_API_KEY=<key copied from Pay Gateway app Settings>
 ```
 
 The two API key values must match. Keep them in the hosting provider's server

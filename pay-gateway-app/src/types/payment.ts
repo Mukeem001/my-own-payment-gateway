@@ -63,9 +63,13 @@ export type UserSettings = {
 export type IntegrationSettings = {
   configured: boolean;
   merchantUserId: string;
-  merchantApiKey: string;
   merchantOrderEndpoint: string;
   checkoutEndpoint: string;
+};
+
+export type GeneratedMerchantApiKey = {
+  merchantApiKey: string;
+  merchantUserId: string;
 };
 
 export type PaymentOrderStatus = 'pending' | 'sms_candidate' | 'merchant_confirmed' | 'expired';

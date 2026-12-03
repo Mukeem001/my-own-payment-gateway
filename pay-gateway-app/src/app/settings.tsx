@@ -23,6 +23,8 @@ export default function SettingsScreen() {
   const [preferenceError, setPreferenceError] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [connection, setConnection] = useState('Not tested');
+  const [generatedMerchantApiKey, setGeneratedMerchantApiKey] = useState('');
+  const [generatingMerchantApiKey, setGeneratingMerchantApiKey] = useState(false);
   const [merchantVpaDraft, setMerchantVpaDraft] = useState<string | null>(null);
   const [merchantNameDraft, setMerchantNameDraft] = useState<string | null>(null);
   const paymentAlerts = preferences?.paymentAlerts ?? true;
@@ -51,8 +53,41 @@ export default function SettingsScreen() {
 
   const websiteEnvTemplate = [
     `PAY_GATEWAY_URL=${apiBaseUrl}`,
-    `PAY_GATEWAY_API_KEY=${integration?.merchantApiKey ?? ''}`,
+    `PAY_GATEWAY_API_KEY=${generatedMerchantApiKey}`,
   ].join('\n');
+
+  const generateMerchantApiKey = async () => {
+    setGeneratingMerchantApiKey(true);
+    try {
+      const result = await api.generateMerchantApiKey();
+      setGeneratedMerchantApiKey(result.merchantApiKey);
+      void refreshIntegration();
+      Alert.alert(
+        'API key generated',
+        'Copy the key now and save it in your website server environment. The backend does not store the plaintext key; if you lose it, generate a replacement.',
+      );
+    } catch (error) {
+      Alert.alert(
+        'Could not generate API key',
+        error instanceof Error ? error.message : 'Unexpected error while generating the API key.',
+      );
+    } finally {
+      setGeneratingMerchantApiKey(false);
+    }
+  };
+
+  const confirmMerchantApiKeyGeneration = () => {
+    Alert.alert(
+      integration?.configured ? 'Replace merchant API key?' : 'Generate merchant API key?',
+      integration?.configured
+        ? 'The new app-generated key replaces the previous app-generated key immediately. Any legacy key configured through backend environment variables remains valid.'
+        : 'The key is shown only once. Copy it and store it on your website server, never in browser code.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: integration?.configured ? 'Replace key' : 'Generate key', onPress: () => { void generateMerchantApiKey(); } },
+      ],
+    );
+  };
 
   const savePreference = async (
     key: 'paymentAlerts' | 'syncAlerts' | 'websiteOrderAutoApproval' | 'websiteOrderManualApproval',
@@ -155,12 +190,12 @@ export default function SettingsScreen() {
             <View style={styles.integrationConfigured}>
               <View style={styles.integrationBadge}>
                 <Ionicons name="checkmark-circle" size={14} color={colors.success} />
-                <Text style={styles.integrationBadgeText}>Configured</Text>
+                <Text style={styles.integrationBadgeText}>Merchant API key active</Text>
               </View>
             </View>
           ) : (
             <Text style={styles.integrationWarning}>
-              Backend merchant values are not configured for this account. Set MERCHANT_API_KEY and MERCHANT_USER_ID in the backend environment.
+              No merchant API key is active for this account yet. Generate one below.
             </Text>
           )}
           <CopyRow
@@ -170,14 +205,19 @@ export default function SettingsScreen() {
           />
           <CopyRow
             label="Merchant API key"
-            value={integration?.merchantApiKey ?? ''}
+            value={generatedMerchantApiKey}
             secret
-            onCopy={() => { void copyText('Merchant API key', integration?.merchantApiKey ?? ''); }}
+            onCopy={() => { void copyText('Merchant API key', generatedMerchantApiKey); }}
           />
+          {integration?.configured && !generatedMerchantApiKey ? (
+            <Text style={styles.integrationKeyHint}>
+              An existing key is active but cannot be revealed. Generate a new key here if you need to copy it.
+            </Text>
+          ) : null}
           <CopyRow
             label="Merchant user ID"
-            value={integration?.merchantUserId ?? ''}
-            onCopy={() => { void copyText('Merchant user ID', integration?.merchantUserId ?? ''); }}
+            value={integration?.merchantUserId ?? user?.id ?? ''}
+            onCopy={() => { void copyText('Merchant user ID', integration?.merchantUserId ?? user?.id ?? ''); }}
           />
           <CopyRow
             label="Create order endpoint"
@@ -190,12 +230,28 @@ export default function SettingsScreen() {
             onCopy={() => { void copyText('Checkout status endpoint', integration?.checkoutEndpoint ?? '/api/checkout/orders'); }}
           />
           <Text style={styles.securityWarning}>
-            Keep the API key on the website server only. Never put it in VITE, React, browser JavaScript, Expo public variables, or source control.
+            The API key is shown only after generation and is stored as a hash by the backend. Copy it to the website server environment, never browser JavaScript or source control. The user ID is this signed-in Gateway account.
           </Text>
           <Pressable
             accessibilityRole="button"
+            disabled={generatingMerchantApiKey}
+            onPress={confirmMerchantApiKeyGeneration}
+            style={[styles.copyEnvButton, generatingMerchantApiKey && styles.saveButtonDisabled]}
+          >
+            <Ionicons name="key-outline" size={15} color={colors.card} />
+            <Text style={styles.copyEnvText}>
+              {generatingMerchantApiKey
+                ? 'Generating…'
+                : integration?.configured
+                  ? 'Generate / rotate API key'
+                  : 'Generate merchant API key'}
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            disabled={!generatedMerchantApiKey}
             onPress={() => { void copyText('Website server environment', websiteEnvTemplate); }}
-            style={styles.copyEnvButton}
+            style={[styles.copyEnvButton, !generatedMerchantApiKey && styles.saveButtonDisabled]}
           >
             <Ionicons name="copy-outline" size={15} color={colors.card} />
             <Text style={styles.copyEnvText}>Copy server .env values</Text>
@@ -358,6 +414,7 @@ const styles = StyleSheet.create({
   integrationBadge: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.primaryTint, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 5, marginBottom: 6 },
   integrationBadgeText: { color: colors.success, fontSize: 10, fontWeight: '800' },
   integrationWarning: { color: colors.warning, fontSize: 11, lineHeight: 16, marginBottom: 8 },
+  integrationKeyHint: { color: colors.muted, fontSize: 10, lineHeight: 15, marginBottom: 8 },
   copyRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   copyRowText: { flex: 1, paddingRight: 10 },
   copyRowLabel: { color: colors.text, fontSize: 11, fontWeight: '700' },

@@ -41,8 +41,7 @@ This checkout API is for a website you control. It creates a direct UPI QR again
 
 Configure these backend-only environment variables on Render:
 
-- `MERCHANT_API_KEY`: a random secret of at least 32 characters. Generate one with `openssl rand -hex 32`. Keep it only on your website server and in the backend environment; never put it in browser JavaScript.
-- `MERCHANT_USER_ID`: the MongoDB `_id` of the same Pay Gateway account whose Android app syncs selected payment notifications. Obtain it from the authenticated `GET /api/auth/me` response's `user.id`.
+- `MERCHANT_API_KEY` and `MERCHANT_USER_ID` are optional legacy configuration. New integrations should generate a key from **Settings → Website integration** in the Pay Gateway app and copy it to the website server environment. The displayed user ID identifies the Gateway account the key is associated with. Only a hash is stored by the backend and the plaintext key is shown once.
 - `CORS_ORIGINS`: comma-separated exact website origins, for example `https://shop.example.com,https://www.shop.example.com`, so browser status polling is allowed.
 - `UPI_MERCHANT_VPA` and `UPI_MERCHANT_NAME`: fallback receiving UPI account settings. The authenticated app's saved merchant settings override these for new orders.
 

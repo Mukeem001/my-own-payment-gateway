@@ -14,6 +14,7 @@ import {
   filterSupportedNotificationApps,
   SUPPORTED_NOTIFICATION_APP_PACKAGES,
 } from '../utils/supported-notification-apps';
+import { generateMerchantApiKey, hashMerchantApiKey } from '../utils/merchant-api-key';
 
 const dataRouter = Router();
 const MAX_SYNC_BATCH = 300;
@@ -635,18 +636,36 @@ dataRouter.get('/settings', async (_request, response, next) => {
 dataRouter.get('/integration', async (_request, response, next) => {
   try {
     const userId = response.locals.userId as string;
-    const matchesMerchantAccount = Boolean(env.merchantUserId) && env.merchantUserId === userId;
-    const configured = matchesMerchantAccount &&
-      Boolean(env.merchantApiKey) &&
-      Boolean(env.merchantUserId);
+    const settings = await AppSettings.findOne({ userId })
+      .select('+merchantApiKeyHash')
+      .lean();
+    const configured = Boolean(settings?.merchantApiKeyHash) ||
+      Boolean(env.merchantApiKey && env.merchantUserId === userId);
 
     response.json({
       configured,
-      merchantUserId: matchesMerchantAccount ? env.merchantUserId : '',
-      merchantApiKey: configured ? env.merchantApiKey : '',
+      merchantUserId: userId,
       merchantOrderEndpoint: '/api/merchant/orders',
       checkoutEndpoint: '/api/checkout/orders',
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+dataRouter.post('/integration/merchant-key', async (_request, response, next) => {
+  try {
+    const userId = response.locals.userId as string;
+    const merchantApiKey = generateMerchantApiKey();
+    const merchantApiKeyHash = hashMerchantApiKey(merchantApiKey);
+
+    await AppSettings.findOneAndUpdate(
+      { userId },
+      { $set: { merchantApiKeyHash } },
+      { upsert: true, runValidators: true, setDefaultsOnInsert: true },
+    );
+
+    response.status(201).json({ merchantApiKey, merchantUserId: userId });
   } catch (error) {
     next(error);
   }

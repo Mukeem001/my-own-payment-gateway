@@ -9,6 +9,7 @@ const appSettingsSchema = new Schema(
     websiteOrderManualApproval: { type: Boolean },
     upiMerchantVpa: { type: String, trim: true, maxlength: 323 },
     upiMerchantName: { type: String, trim: true, maxlength: 80 },
+    merchantApiKeyHash: { type: String, select: false, match: /^[a-f\d]{64}$/ },
   },
   { timestamps: true, autoIndex: false, strict: 'throw' },
 );
