@@ -30,12 +30,34 @@ const merchantUserId = process.env.MERCHANT_USER_ID?.trim() ?? '';
 const websiteOrderAutoConfirmMatches = parseWebsiteOrderAutoConfirmMatches(
   process.env.WEBSITE_ORDER_AUTO_CONFIRM_MATCHES,
 );
+const apkManagementPassword = process.env.APK_MANAGEMENT_PASSWORD ?? '';
+const publicApiUrl = (process.env.PUBLIC_API_URL?.trim() || 'https://my-own-payment-gateway.onrender.com')
+  .replace(/\/+$/, '');
 
 if (merchantApiKey && Buffer.byteLength(merchantApiKey, 'utf8') < 32) {
   throw new Error('MERCHANT_API_KEY must contain at least 32 characters when configured.');
 }
+if (apkManagementPassword && Buffer.byteLength(apkManagementPassword, 'utf8') > 128) {
+  throw new Error('APK_MANAGEMENT_PASSWORD must be at most 128 bytes when configured.');
+}
 if (merchantUserId && !/^[a-f\d]{24}$/i.test(merchantUserId)) {
   throw new Error('MERCHANT_USER_ID must be a valid MongoDB ObjectId when configured.');
+}
+const parsedPublicApiUrl = new URL(publicApiUrl);
+if (
+  parsedPublicApiUrl.protocol !== 'https:' &&
+  !(parsedPublicApiUrl.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsedPublicApiUrl.hostname))
+) {
+  throw new Error('PUBLIC_API_URL must use HTTPS (HTTP is allowed only for localhost).');
+}
+if (
+  parsedPublicApiUrl.pathname !== '/' ||
+  parsedPublicApiUrl.search ||
+  parsedPublicApiUrl.hash ||
+  parsedPublicApiUrl.username ||
+  parsedPublicApiUrl.password
+) {
+  throw new Error('PUBLIC_API_URL must be an origin without a path, query, credentials, or fragment.');
 }
 
 export const env = {
@@ -48,4 +70,6 @@ export const env = {
   merchantApiKey,
   merchantUserId,
   websiteOrderAutoConfirmMatches,
+  apkManagementPassword,
+  publicApiUrl,
 };

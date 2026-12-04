@@ -4,6 +4,9 @@ import {
   parseGitHubLatestReleaseTag,
   type AppUpdateRelease,
 } from '../utils/github-app-release';
+import { ApkRelease } from '../models/apk-release.model';
+import { env } from '../config/env';
+import { mapManualAppRelease } from '../utils/manual-app-release';
 
 const appUpdateRouter = Router();
 const releaseUrl = 'https://api.github.com/repos/Mukeem001/my-own-payment-gateway/releases/latest';
@@ -101,6 +104,13 @@ async function getLatestRelease() {
 
 appUpdateRouter.get('/', async (_request, response, next) => {
   try {
+    const manualRelease = await ApkRelease.findOne({ isActive: true })
+      .sort({ versionCode: -1 })
+      .lean();
+    if (manualRelease) {
+      response.json(mapManualAppRelease(manualRelease, env.publicApiUrl));
+      return;
+    }
     response.json(await getLatestRelease());
   } catch (error) {
     next(error);

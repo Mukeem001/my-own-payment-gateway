@@ -15,6 +15,12 @@ This folder contains the standalone API and MongoDB connection for Pay Gateway. 
 4. Start the API with `npm run dev`.
 5. Check `http://localhost:4000/api/health`.
 
+## APK release management
+
+The backend root (`/`) serves a password-protected release manager. Configure `APK_MANAGEMENT_PASSWORD` in the backend deployment environment; leaving it blank disables management. Never commit the password or store it in the database. Set `PUBLIC_API_URL` to the public HTTPS backend origin so the mobile updater receives reachable APK URLs.
+
+The manager saves release metadata in MongoDB and streams uploaded APKs to GridFS, avoiding MongoDB's per-document size limit. Upload a universal APK for both CPU architectures, or provide separate HTTPS ARM64/ARMv7 URLs. Publishing a release makes it active and `/api/app-update` returns it in the existing mobile-app response format; when no manual release is active, GitHub release lookup remains the fallback. Files are limited to 100 MB.
+
 The repository's GitHub Actions workflow pings the Render health endpoint every 10 minutes to reduce free-instance spin-downs. Scheduled runs are best-effort and can be delayed; this does not guarantee uninterrupted uptime. The workflow must be present on the default branch and GitHub Actions must be enabled.
 
 Authentication:

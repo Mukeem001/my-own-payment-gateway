@@ -6,6 +6,7 @@ import { MonitorSettings } from '../models/monitor-settings.model';
 import { NotificationRecord } from '../models/notification.model';
 import { PaymentOrder } from '../models/payment-order.model';
 import { TransactionRecord } from '../models/transaction.model';
+import { ApkRelease } from '../models/apk-release.model';
 
 export async function connectToDatabase() {
   await mongoose.connect(env.mongoUri, { serverSelectionTimeoutMS: 5000 });
@@ -36,6 +37,7 @@ export async function connectToDatabase() {
     TransactionRecord.createIndexes(),
     NotificationRecord.createIndexes(),
     PaymentOrder.createIndexes(),
+    ApkRelease.createIndexes(),
     MonitorSettings.createIndexes(),
     AppSettings.createIndexes(),
   ]);
