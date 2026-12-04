@@ -12,6 +12,31 @@ const releaseAssetNames = {
   armv7ApkUrl: 'app-armeabi-v7a-release.apk',
 } as const;
 
+export function parseGitHubLatestReleaseTag(location: string | null) {
+  if (!location) {
+    throw new Error('GitHub did not redirect to a latest release tag.');
+  }
+
+  const url = new URL(location, 'https://github.com');
+  const releaseTagPrefix = '/mukeem001/my-own-payment-gateway/releases/tag/';
+  if (
+    url.protocol !== 'https:' ||
+    url.hostname !== 'github.com' ||
+    url.search ||
+    url.hash ||
+    !url.pathname.toLowerCase().startsWith(releaseTagPrefix)
+  ) {
+    throw new Error('GitHub returned an untrusted latest release redirect.');
+  }
+
+  const tag = url.pathname.slice(releaseTagPrefix.length);
+  if (!tag || tag.includes('/')) {
+    throw new Error('GitHub returned an invalid latest release tag.');
+  }
+
+  return tag;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

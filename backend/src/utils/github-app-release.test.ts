@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseGitHubAppRelease } from './github-app-release';
+import { parseGitHubAppRelease, parseGitHubLatestReleaseTag } from './github-app-release';
 
 const releaseUrl = 'https://github.com/Mukeem001/my-own-payment-gateway/releases/download/v1.2.3';
 
@@ -41,5 +41,24 @@ test('rejects release APK download URLs outside the project GitHub releases', ()
       assets: [{ name: 'app-release.apk', browser_download_url: 'https://attacker.example/app-release.apk' }],
     }),
     /untrusted download URL/,
+  );
+});
+
+test('parses the tag from GitHub latest-release redirects', () => {
+  assert.equal(
+    parseGitHubLatestReleaseTag('https://github.com/Mukeem001/my-own-payment-gateway/releases/tag/v1.0.6'),
+    'v1.0.6',
+  );
+});
+
+test('rejects missing and untrusted latest-release redirects', () => {
+  assert.throws(() => parseGitHubLatestReleaseTag(null), /did not redirect/);
+  assert.throws(
+    () => parseGitHubLatestReleaseTag('https://attacker.example/releases/tag/v1.0.6'),
+    /untrusted latest release redirect/,
+  );
+  assert.throws(
+    () => parseGitHubLatestReleaseTag('https://github.com/other/repo/releases/tag/v1.0.6'),
+    /untrusted latest release redirect/,
   );
 });
