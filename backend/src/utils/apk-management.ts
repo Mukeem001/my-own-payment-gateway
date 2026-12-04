@@ -48,3 +48,11 @@ export function parseApkUpdateUrl(value: string) {
   if (normalized.length > 2048) throw new Error('Update URL must be at most 2048 characters.');
   return normalized;
 }
+
+export function hasCompleteApkUrlCoverage(
+  updateUrl: string | null,
+  arm64UpdateUrl: string | null,
+  armv7UpdateUrl: string | null,
+) {
+  return Boolean(updateUrl || (arm64UpdateUrl && armv7UpdateUrl));
+}

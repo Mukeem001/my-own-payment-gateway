@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  hasCompleteApkUrlCoverage,
   matchesApkManagementPassword,
   parseApkUpdateUrl,
   parseApkVersionCode,
@@ -19,6 +20,16 @@ test('APK update URLs must be HTTPS and exclude credentials and fragments', () =
   assert.throws(() => parseApkUpdateUrl('http://example.com/app.apk'), /must use HTTPS/);
   assert.throws(() => parseApkUpdateUrl('https://user:pass@example.com/app.apk'), /cannot include credentials/);
   assert.throws(() => parseApkUpdateUrl('https://example.com/app.apk#download'), /cannot include credentials/);
+});
+
+test('complete APK URLs make the uploaded file unnecessary', () => {
+  assert.equal(hasCompleteApkUrlCoverage('https://example.com/universal.apk', null, null), true);
+  assert.equal(
+    hasCompleteApkUrlCoverage(null, 'https://example.com/arm64.apk', 'https://example.com/armv7.apk'),
+    true,
+  );
+  assert.equal(hasCompleteApkUrlCoverage(null, 'https://example.com/arm64.apk', null), false);
+  assert.equal(hasCompleteApkUrlCoverage(null, null, null), false);
 });
 
 test('release versions require a positive integer code and a stable three-part name', () => {

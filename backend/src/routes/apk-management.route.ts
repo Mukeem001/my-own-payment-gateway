@@ -11,6 +11,7 @@ import { ApkRelease } from '../models/apk-release.model';
 import { requireApkManagementPassword } from '../middleware/apk-management.middleware';
 import { deleteApkFile, readApkFile, storeApkFile } from '../services/apk-storage.service';
 import {
+  hasCompleteApkUrlCoverage,
   parseApkUpdateUrl,
   parseApkVersionCode,
   parseApkVersionName,
@@ -131,17 +132,24 @@ async function createRelease(request: Request, response: Response, next: NextFun
       response.status(400).json({ error: 'Upload an APK or provide at least one HTTPS update URL.' });
       return;
     }
-    if (uploadedFile) {
-      if (!/\.apk$/i.test(uploadedFile.originalname)) {
+    const storedFile = uploadedFile && !hasCompleteApkUrlCoverage(
+      updateUrl,
+      arm64UpdateUrl,
+      armv7UpdateUrl,
+    )
+      ? uploadedFile
+      : undefined;
+    if (storedFile) {
+      if (!/\.apk$/i.test(storedFile.originalname)) {
         response.status(400).json({ error: 'The uploaded file must have an .apk extension.' });
         return;
       }
-      if (!(await hasApkZipHeader(uploadedFile.path))) {
+      if (!(await hasApkZipHeader(storedFile.path))) {
         response.status(400).json({ error: 'The uploaded file must be a ZIP-based APK file.' });
         return;
       }
       gridFsFileId = await storeApkFile(
-        uploadedFile.path,
+        storedFile.path,
         `${versionName}.apk`,
         { versionCode, versionName },
       );
@@ -155,8 +163,8 @@ async function createRelease(request: Request, response: Response, next: NextFun
       arm64UpdateUrl: arm64UpdateUrl ?? '',
       armv7UpdateUrl: armv7UpdateUrl ?? '',
       fileId: gridFsFileId,
-      fileName: uploadedFile ? basename(uploadedFile.originalname).slice(0, 255) : '',
-      fileSize: uploadedFile?.size ?? 0,
+      fileName: storedFile ? basename(storedFile.originalname).slice(0, 255) : '',
+      fileSize: storedFile?.size ?? 0,
       isActive: false,
     });
     releaseSaved = true;
@@ -213,6 +221,68 @@ apkManagementRouter.get('/apks', requireApkManagementPassword, async (_request, 
     next(error);
   }
 });
+
+apkManagementRouter.patch(
+  '/apks/:id',
+  requireApkManagementPassword,
+  async (request, response, next) => {
+    try {
+      const releaseId = request.params.id;
+      if (typeof releaseId !== 'string' || !/^[a-f\d]{24}$/i.test(releaseId)) {
+        response.status(400).json({ error: 'Invalid release ID.' });
+        return;
+      }
+
+      const release = await ApkRelease.findById(releaseId);
+      if (!release) {
+        response.status(404).json({ error: 'Release not found.' });
+        return;
+      }
+
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const parseEditedUrl = (field: string, currentValue: string) => {
+        const value = body[field];
+        if (value === undefined) return currentValue;
+        if (typeof value !== 'string') throw new Error('Update URL must be text.');
+        return parseApkUpdateUrl(value) ?? '';
+      };
+      let updateUrl: string;
+      let arm64UpdateUrl: string;
+      let armv7UpdateUrl: string;
+      let notes = release.notes;
+
+      try {
+        updateUrl = parseEditedUrl('updateUrl', release.updateUrl);
+        arm64UpdateUrl = parseEditedUrl('arm64UpdateUrl', release.arm64UpdateUrl);
+        armv7UpdateUrl = parseEditedUrl('armv7UpdateUrl', release.armv7UpdateUrl);
+      } catch (error) {
+        response.status(400).json({ error: error instanceof Error ? error.message : 'Invalid update URL.' });
+        return;
+      }
+
+      if (body.notes !== undefined) {
+        if (typeof body.notes !== 'string' || body.notes.trim().length > 4000) {
+          response.status(400).json({ error: 'Release notes must be at most 4000 characters.' });
+          return;
+        }
+        notes = body.notes.trim();
+      }
+      if (!release.fileId && !updateUrl && !arm64UpdateUrl && !armv7UpdateUrl) {
+        response.status(400).json({ error: 'Keep an APK file or at least one HTTPS update URL.' });
+        return;
+      }
+
+      release.updateUrl = updateUrl;
+      release.arm64UpdateUrl = arm64UpdateUrl;
+      release.armv7UpdateUrl = armv7UpdateUrl;
+      release.notes = notes;
+      await release.save();
+      response.json({ release: makeReleaseResponse(release) });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 
 apkManagementRouter.post('/apks', requireApkManagementPassword, receiveApkUpload);
 

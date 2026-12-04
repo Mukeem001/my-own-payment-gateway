@@ -75,12 +75,12 @@ export const apkManagementPage = String.raw`<!doctype html>
             <div class="field wide">
               <label for="apkFile">APK file</label>
               <input id="apkFile" name="apkFile" type="file" accept=".apk,application/vnd.android.package-archive">
-              <p class="help">Optional if an HTTPS update URL is provided. One uploaded APK is used for both architectures, so upload a universal APK. Maximum file size: 100 MB.</p>
+              <p class="help">Optional. Leave this empty for URL-only releases. A universal URL or both architecture URLs make this file unnecessary. Upload a universal APK only if you want the backend to host it. Maximum file size: 100 MB.</p>
             </div>
             <div class="field wide">
               <label for="updateUrl">Universal update URL</label>
               <input id="updateUrl" name="updateUrl" type="url" placeholder="https://example.com/universal.apk">
-              <p class="help">Optional HTTPS URL for a universal APK; it overrides the uploaded file for both architectures.</p>
+              <p class="help">Optional HTTPS URL for a universal APK. Architecture-specific URLs below take precedence. The URL is used as entered—make sure its APK version code matches this release.</p>
             </div>
             <div class="field">
               <label for="arm64UpdateUrl">ARM64 update URL</label>
@@ -89,7 +89,7 @@ export const apkManagementPage = String.raw`<!doctype html>
             <div class="field">
               <label for="armv7UpdateUrl">ARMv7 update URL</label>
               <input id="armv7UpdateUrl" name="armv7UpdateUrl" type="url" placeholder="https://example.com/armv7.apk">
-              <p class="help">Architecture-specific URLs override the universal file or URL for their matching device.</p>
+              <p class="help">Architecture-specific URLs override the universal file or URL for their matching device. Use the same version code in the actual APK.</p>
             </div>
             <div class="field wide">
               <label for="notes">Release notes</label>
@@ -97,6 +97,7 @@ export const apkManagementPage = String.raw`<!doctype html>
             </div>
           </div>
           <button id="publishButton" type="submit">Publish release</button>
+          <button id="cancelEditButton" class="secondary hidden" type="button">Cancel URL edit</button>
           <p class="message" id="formMessage" role="status"></p>
         </form>
       </section>
@@ -107,13 +108,19 @@ export const apkManagementPage = String.raw`<!doctype html>
     </section>
   </main>
   <script>
-    const state = { password: "" };
+    const state = { password: "", editingReleaseId: null };
     const loginCard = document.getElementById("loginCard");
     const management = document.getElementById("management");
     const loginMessage = document.getElementById("loginMessage");
     const formMessage = document.getElementById("formMessage");
     const passwordInput = document.getElementById("password");
     const releaseList = document.getElementById("releaseList");
+    const releaseForm = document.getElementById("releaseForm");
+    const publishButton = document.getElementById("publishButton");
+    const cancelEditButton = document.getElementById("cancelEditButton");
+    const versionCodeInput = document.getElementById("versionCode");
+    const versionNameInput = document.getElementById("versionName");
+    const apkFileInput = document.getElementById("apkFile");
 
     function showMessage(element, message, isError) {
       element.textContent = message;
@@ -152,6 +159,35 @@ export const apkManagementPage = String.raw`<!doctype html>
       return element;
     }
 
+    function cancelUrlEdit() {
+      state.editingReleaseId = null;
+      releaseForm.reset();
+      versionCodeInput.disabled = false;
+      versionNameInput.disabled = false;
+      apkFileInput.disabled = false;
+      publishButton.textContent = "Publish release";
+      cancelEditButton.classList.add("hidden");
+      showMessage(formMessage, "", false);
+    }
+
+    function editReleaseUrls(apk) {
+      state.editingReleaseId = apk.id;
+      versionCodeInput.value = String(apk.versionCode);
+      versionNameInput.value = apk.versionName;
+      versionCodeInput.disabled = true;
+      versionNameInput.disabled = true;
+      apkFileInput.value = "";
+      apkFileInput.disabled = true;
+      document.getElementById("updateUrl").value = apk.updateUrl;
+      document.getElementById("arm64UpdateUrl").value = apk.arm64UpdateUrl;
+      document.getElementById("armv7UpdateUrl").value = apk.armv7UpdateUrl;
+      document.getElementById("notes").value = apk.notes;
+      publishButton.textContent = "Save URL changes";
+      cancelEditButton.classList.remove("hidden");
+      showMessage(formMessage, "Edit the URL fields, then save. No APK upload is needed. Architecture-specific URLs override the universal URL.", false);
+      releaseForm.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
     function renderReleases(apks) {
       releaseList.replaceChildren();
       if (!apks.length) {
@@ -176,6 +212,14 @@ export const apkManagementPage = String.raw`<!doctype html>
         if (apk.notes) addText(details, "div", apk.notes, "meta");
         const actions = document.createElement("div");
         actions.className = "actions";
+        const edit = document.createElement("button");
+        edit.className = "secondary";
+        edit.type = "button";
+        edit.textContent = "Edit URLs";
+        edit.addEventListener("click", function () {
+          editReleaseUrls(apk);
+        });
+        actions.appendChild(edit);
         if (apk.downloadUrl) {
           const link = document.createElement("a");
           link.className = "button secondary";
@@ -229,33 +273,49 @@ export const apkManagementPage = String.raw`<!doctype html>
       }
     });
 
-    document.getElementById("releaseForm").addEventListener("submit", async function (event) {
+    releaseForm.addEventListener("submit", async function (event) {
       event.preventDefault();
-      const form = event.currentTarget;
-      const button = document.getElementById("publishButton");
-      const file = document.getElementById("apkFile").files[0];
+      const file = apkFileInput.files[0];
       const updateUrl = document.getElementById("updateUrl").value.trim();
       const arm64UpdateUrl = document.getElementById("arm64UpdateUrl").value.trim();
       const armv7UpdateUrl = document.getElementById("armv7UpdateUrl").value.trim();
-      if (!file && !updateUrl && !arm64UpdateUrl && !armv7UpdateUrl) {
+      if (!state.editingReleaseId && !file && !updateUrl && !arm64UpdateUrl && !armv7UpdateUrl) {
         showMessage(formMessage, "Choose an APK file or provide at least one HTTPS update URL.", true);
         return;
       }
-      button.disabled = true;
-      showMessage(formMessage, "Publishing release…", false);
+      publishButton.disabled = true;
+      showMessage(formMessage, state.editingReleaseId ? "Saving URL changes…" : "Publishing release…", false);
       try {
-        const data = new FormData(form);
-        if (!file) data.delete("apkFile");
-        await api("/api/apk-management/apks", { method: "POST", body: data });
-        form.reset();
-        showMessage(formMessage, "Release published and activated.", false);
+        if (state.editingReleaseId) {
+          await api("/api/apk-management/apks/" + encodeURIComponent(state.editingReleaseId), {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              updateUrl,
+              arm64UpdateUrl,
+              armv7UpdateUrl,
+              notes: document.getElementById("notes").value,
+            }),
+          });
+          cancelUrlEdit();
+          showMessage(formMessage, "Release URLs updated.", false);
+        } else {
+          const data = new FormData(releaseForm);
+          const completeUrlCoverage = Boolean(updateUrl || (arm64UpdateUrl && armv7UpdateUrl));
+          if (!file || completeUrlCoverage) data.delete("apkFile");
+          await api("/api/apk-management/apks", { method: "POST", body: data });
+          releaseForm.reset();
+          showMessage(formMessage, "Release published and activated.", false);
+        }
         await loadReleases();
       } catch (error) {
         showMessage(formMessage, error.message, true);
       } finally {
-        button.disabled = false;
+        publishButton.disabled = false;
       }
     });
+
+    cancelEditButton.addEventListener("click", cancelUrlEdit);
 
     fetch("/api/apk-management/status")
       .then(function (response) {
