@@ -11,7 +11,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Application from 'expo-application';
 import * as Device from 'expo-device';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
@@ -26,9 +26,7 @@ import {
   configureAutomaticNotificationSync,
 } from '@/services/notification-monitor';
 
-const UPDATE_SNOOZE_MS = 24 * 60 * 60 * 1000;
 const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-const UPDATE_SNOOZE_KEY_PREFIX = 'app-update-snooze:';
 const GRANT_READ_URI_PERMISSION = 1;
 
 function isNewerVersion(candidate: string, current: string) {
@@ -66,16 +64,18 @@ function AppUpdatePrompt() {
   const [downloadError, setDownloadError] = useState('');
   const lastCheckAt = useRef(0);
   const checking = useRef(false);
+  const dismissedVersion = useRef<string | null>(null);
+  const installAttempted = useRef(false);
 
   useEffect(() => {
     let active = true;
 
-    const checkForUpdate = async () => {
+    const checkForUpdate = async (force = false) => {
       if (
         Platform.OS !== 'android' ||
         !active ||
         checking.current ||
-        Date.now() - lastCheckAt.current < UPDATE_CHECK_INTERVAL_MS
+        (!force && Date.now() - lastCheckAt.current < UPDATE_CHECK_INTERVAL_MS)
       ) {
         return;
       }
@@ -84,7 +84,8 @@ function AppUpdatePrompt() {
       lastCheckAt.current = Date.now();
       try {
         const latestRelease = await api.latestAppRelease();
-        if (!active || !latestRelease || !isNewerVersion(latestRelease.version, appConfig.expo.version)) return;
+        const installedVersion = Application.nativeApplicationVersion ?? appConfig.expo.version;
+        if (!active || !latestRelease || !isNewerVersion(latestRelease.version, installedVersion)) return;
 
         const url = getDeviceApkUrl(latestRelease);
         if (!url) {
@@ -92,8 +93,7 @@ function AppUpdatePrompt() {
           return;
         }
 
-        const snoozeUntil = Number(await AsyncStorage.getItem(`${UPDATE_SNOOZE_KEY_PREFIX}${latestRelease.version}`));
-        if (Number.isFinite(snoozeUntil) && snoozeUntil > Date.now()) return;
+        if (dismissedVersion.current === latestRelease.version) return;
         if (active) {
           setRelease(latestRelease);
           setDownloadUrl(url);
@@ -108,7 +108,12 @@ function AppUpdatePrompt() {
 
     void checkForUpdate();
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void checkForUpdate();
+      if (state === 'active') {
+        const force = dismissedVersion.current !== null || installAttempted.current;
+        dismissedVersion.current = null;
+        installAttempted.current = false;
+        void checkForUpdate(force);
+      }
     });
 
     return () => {
@@ -118,14 +123,7 @@ function AppUpdatePrompt() {
   }, []);
 
   const deferUpdate = () => {
-    if (release) {
-      void AsyncStorage.setItem(
-        `${UPDATE_SNOOZE_KEY_PREFIX}${release.version}`,
-        String(Date.now() + UPDATE_SNOOZE_MS),
-      ).catch((error: unknown) => {
-        console.warn('Unable to save the deferred app update choice.', error);
-      });
-    }
+    if (release) dismissedVersion.current = release.version;
     setRelease(null);
     setDownloadError('');
   };
@@ -142,6 +140,7 @@ function AppUpdatePrompt() {
       }
 
       const apkUri = `${FileSystem.cacheDirectory}pay-gateway-${release.version}.apk`;
+      await FileSystem.deleteAsync(apkUri, { idempotent: true });
       const download = FileSystem.createDownloadResumable(
         downloadUrl,
         apkUri,
@@ -160,6 +159,7 @@ function AppUpdatePrompt() {
       }
 
       const contentUri = await FileSystem.getContentUriAsync(result.uri);
+      installAttempted.current = true;
       await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
         data: contentUri,
         flags: GRANT_READ_URI_PERMISSION,
@@ -201,7 +201,7 @@ function AppUpdatePrompt() {
           ) : null}
           {downloadError ? <Text style={updateStyles.error}>{downloadError}</Text> : null}
           <Text style={updateStyles.installNote}>
-            Android will open its installer. You may need to allow installs from Pay Gateway and confirm the update.
+            Android will open its installer. You may need to allow installs from Pay Gateway and confirm the update. Choosing Later will remind you the next time you open the app.
           </Text>
           <View style={updateStyles.actions}>
             <Pressable
