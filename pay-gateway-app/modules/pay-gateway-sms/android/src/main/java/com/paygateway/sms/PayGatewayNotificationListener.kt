@@ -110,6 +110,7 @@ internal object PaymentNotificationParser {
   private val creditPattern = Regex(
     """(?i)\b(?:credited|credit|received|deposited|added to your account)\b"""
   )
+  private val famIncomingPattern = Regex("""(?i)\byou got\s+#?fam(?:paid|pay)\b""")
   private val debitPattern = Regex(
     """(?i)\b(?:debited|debit|deducted|withdrawn|paid|sent)\b"""
   )
@@ -126,7 +127,10 @@ internal object PaymentNotificationParser {
     content: String,
     timestamp: Long,
   ): Map<String, Any>? {
+    val famIncoming = packageName == "com.fampay.in" &&
+      famIncomingPattern.containsMatchIn(content)
     val direction = when {
+      famIncoming -> "credit"
       creditPattern.containsMatchIn(content) -> "credit"
       debitPattern.containsMatchIn(content) -> "debit"
       else -> return null
@@ -136,7 +140,8 @@ internal object PaymentNotificationParser {
       ?.takeIf { it > 0 && it <= 100_000_000.0 }
       ?: return null
     val reference = referencePattern.find(content)?.groupValues?.getOrNull(1)
-    val identity = "$packageName|$timestamp|$amountText|${reference.orEmpty()}"
+    val legacyIdentity = "$packageName|$timestamp|$amountText|${reference.orEmpty()}"
+    val identity = if (famIncoming) "$legacyIdentity|fam-incoming-credit" else legacyIdentity
     val alert = mutableMapOf<String, Any>(
       "id" to UUID.nameUUIDFromBytes(identity.toByteArray(StandardCharsets.UTF_8)).toString(),
       "packageName" to packageName,
