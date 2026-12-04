@@ -40,14 +40,15 @@ class PayGatewayNotificationListener : NotificationListenerService() {
 
   private fun processNotification(sbn: StatusBarNotification) {
     val packageName = sbn.packageName
-    if (packageName == applicationContext.packageName) return
-
-    val appName = PaymentNotificationStore.appName(applicationContext, packageName)
-    PaymentNotificationStore.rememberApp(applicationContext, packageName, appName)
+    if (
+      packageName == applicationContext.packageName ||
+      packageName !in SupportedNotificationApps.labels
+    ) return
 
     val accountId = PaymentNotificationStore.activeAccountId(applicationContext) ?: return
     if (packageName !in PaymentNotificationStore.allowedPackages(applicationContext, accountId)) return
 
+    val appName = SupportedNotificationApps.labels.getValue(packageName)
     val content = notificationText(sbn.notification.extras)
     if (content.isBlank() || PaymentNotificationParser.isOtp(content)) return
     val alert = PaymentNotificationParser.parse(
@@ -77,6 +78,28 @@ class PayGatewayNotificationListener : NotificationListenerService() {
       ?.let(parts::addAll)
     return parts.joinToString(" ")
   }
+}
+
+internal object SupportedNotificationApps {
+  val labels = linkedMapOf(
+    "com.phonepe.app" to "PhonePe",
+    "com.phonepe.app.business" to "PhonePe Business",
+    "net.one97.paytm" to "Paytm",
+    "com.paytm.business" to "Paytm for Business",
+    "com.google.android.apps.nbu.paisa.user" to "Google Pay",
+    "com.google.android.apps.nbu.paisa.merchant" to "Google Pay for Business",
+    "com.bharatpe.app" to "BharatPe for Business",
+    "in.amazon.mShop.android.shopping" to "Amazon Pay",
+    "com.amazon.sellermobile.android" to "Amazon Seller / Merchant services",
+    "com.mobikwik_new" to "MobiKwik",
+    "com.mobikwik.business" to "MobiKwik Merchant",
+    "com.apbl.merchant" to "Airtel Merchant",
+    "com.fampay.in" to "FamApp",
+    "com.nextbillion.groww" to "Groww",
+    "com.tatadigital.tcp" to "Tata Neu",
+    "money.jupiter" to "Jupiter",
+    "indwin.c3.shareapp" to "slice",
+  )
 }
 
 internal object PaymentNotificationParser {
@@ -136,11 +159,9 @@ internal data class NotificationSyncConfig(
 internal object PaymentNotificationStore {
   private const val PREFS_NAME = "pay_gateway_notification_monitor"
   private const val ACTIVE_ACCOUNT_KEY = "active_account_id"
-  private const val OBSERVED_APPS_KEY = "observed_apps"
   private const val API_BASE_URL_KEY = "api_base_url"
   private const val ENCRYPTED_TOKEN_KEY = "encrypted_auth_token"
   private const val KEY_ALIAS = "pay_gateway_notification_auth"
-  private const val MAX_OBSERVED_APPS = 100
   private const val MAX_QUEUED_ALERTS = 300
 
   private fun preferences(context: Context) =
@@ -153,6 +174,7 @@ internal object PaymentNotificationStore {
 
   fun allowedPackages(context: Context, accountId: String): Set<String> =
     preferences(context).getStringSet(accountKey("allowed_packages", accountId), emptySet())
+      ?.filter { it in SupportedNotificationApps.labels }
       ?.toSet() ?: emptySet()
 
   fun setActiveAccount(context: Context, accountId: String?) {
@@ -172,9 +194,10 @@ internal object PaymentNotificationStore {
       "Notification sync requires a valid HTTP(S) backend URL."
     }
     require(token.isNotBlank()) { "An authentication token is required." }
-    require(allowedPackages.size <= 20 && allowedPackages.all(::isValidPackageName)) {
-      "Provide up to 20 valid authorized app packages."
+    require(allowedPackages.size <= 20 && allowedPackages.all { it in SupportedNotificationApps.labels }) {
+      "Choose only supported payment apps."
     }
+    val supportedPackages = allowedPackages.toSet()
 
     val prefs = preferences(context)
     val encryptedToken = encryptToken(token)
@@ -182,9 +205,9 @@ internal object PaymentNotificationStore {
       .putString(ACTIVE_ACCOUNT_KEY, accountId)
       .putString(API_BASE_URL_KEY, apiBaseUrl.trimEnd('/'))
       .putString(ENCRYPTED_TOKEN_KEY, encryptedToken)
-      .putStringSet(accountKey("allowed_packages", accountId), allowedPackages.toSet())
+      .putStringSet(accountKey("allowed_packages", accountId), supportedPackages)
       .apply()
-    discardUnselectedAlerts(context, accountId, allowedPackages.toSet())
+    discardUnselectedAlerts(context, accountId, supportedPackages)
     NotificationSyncClient.syncPending(context)
   }
 
@@ -210,36 +233,15 @@ internal object PaymentNotificationStore {
     )
   }
 
-  @Synchronized
-  fun rememberApp(context: Context, packageName: String, appName: String) {
-    val prefs = preferences(context)
-    val apps = JSONArray(prefs.getString(OBSERVED_APPS_KEY, "[]"))
-    val updated = JSONArray()
-    var found = false
-    for (index in 0 until apps.length()) {
-      val app = apps.optJSONObject(index) ?: continue
-      if (app.optString("packageName") == packageName) {
-        updated.put(JSONObject().put("packageName", packageName).put("appName", appName))
-        found = true
-      } else {
-        updated.put(app)
+  fun supportedApps(context: Context): List<Map<String, String>> {
+    preferences(context).edit().remove("observed_apps").apply()
+    return SupportedNotificationApps.labels.mapNotNull { (packageName, appName) ->
+      try {
+        context.packageManager.getApplicationInfo(packageName, 0)
+        mapOf("packageName" to packageName, "appName" to appName)
+      } catch (_: PackageManager.NameNotFoundException) {
+        null
       }
-    }
-    if (!found) updated.put(JSONObject().put("packageName", packageName).put("appName", appName))
-    val bounded = JSONArray()
-    val first = (updated.length() - MAX_OBSERVED_APPS).coerceAtLeast(0)
-    for (index in first until updated.length()) bounded.put(updated.getJSONObject(index))
-    prefs.edit().putString(OBSERVED_APPS_KEY, bounded.toString()).apply()
-  }
-
-  fun observedApps(context: Context): List<Map<String, String>> {
-    val apps = JSONArray(preferences(context).getString(OBSERVED_APPS_KEY, "[]"))
-    return (0 until apps.length()).mapNotNull { index ->
-      val app = apps.optJSONObject(index) ?: return@mapNotNull null
-      val packageName = app.optString("packageName").takeIf(::isValidPackageName)
-        ?: return@mapNotNull null
-      val appName = app.optString("appName").takeIf(String::isNotBlank) ?: packageName
-      mapOf("packageName" to packageName, "appName" to appName)
     }.sortedBy { it["appName"]?.lowercase() }
   }
 
@@ -302,18 +304,6 @@ internal object PaymentNotificationStore {
     }
     prefs.edit().putString(key, retained.toString()).apply()
   }
-
-  fun appName(context: Context, packageName: String): String =
-    try {
-      context.packageManager.getApplicationLabel(
-        context.packageManager.getApplicationInfo(packageName, 0),
-      ).toString().trim().take(80).ifBlank { packageName.take(80) }
-    } catch (_: PackageManager.NameNotFoundException) {
-      packageName.take(80)
-    }
-
-  private fun isValidPackageName(value: String) =
-    value.length <= 255 && value.matches(Regex("^[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+$"))
 
   private fun encryptToken(token: String): String {
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")

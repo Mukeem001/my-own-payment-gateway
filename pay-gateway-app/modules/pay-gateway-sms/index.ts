@@ -28,7 +28,7 @@ type PayGatewaySmsNativeModule = {
   readPaymentAlerts: (senderIds: string[], maxResults: number) => Promise<SmsPaymentAlert[]>;
   hasNotificationAccess: () => Promise<boolean>;
   openNotificationAccessSettings: () => Promise<void>;
-  getObservedNotificationApps: () => Promise<NotificationAppSource[]>;
+  getSupportedNotificationApps: () => Promise<NotificationAppSource[]>;
   configureNotificationSync: (
     accountId: string,
     apiBaseUrl: string,
@@ -59,8 +59,8 @@ export function openNotificationAccessSettings() {
   return notificationModule().openNotificationAccessSettings();
 }
 
-export function getObservedNotificationApps() {
-  return notificationModule().getObservedNotificationApps();
+export function getSupportedNotificationApps() {
+  return notificationModule().getSupportedNotificationApps();
 }
 
 export function configureNotificationSync(

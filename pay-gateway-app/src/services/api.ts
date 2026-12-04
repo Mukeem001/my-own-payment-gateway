@@ -15,7 +15,9 @@ import type {
   SmsPaymentAlert,
 } from '../../modules/pay-gateway-sms';
 
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
+const API_BASE_URL = (
+  process.env.EXPO_PUBLIC_API_URL || 'https://my-own-payment-gateway.onrender.com'
+).replace(/\/+$/, '');
 let authToken: string | null = null;
 const apiUpdateListeners = new Set<() => void>();
 
@@ -48,9 +50,6 @@ export function getAuthToken() {
 }
 
 export function getApiBaseUrl() {
-  if (!API_BASE_URL) {
-    throw new Error('API is not configured. Set EXPO_PUBLIC_API_URL to connect a backend.');
-  }
   return API_BASE_URL;
 }
 
@@ -62,10 +61,6 @@ export function subscribeToApiUpdates(listener: () => void) {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  if (!API_BASE_URL) {
-    throw new Error('API is not configured. Set EXPO_PUBLIC_API_URL to connect a backend.');
-  }
-
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {

@@ -79,8 +79,8 @@ class PayGatewaySmsModule : Module() {
       )
     }
 
-    AsyncFunction("getObservedNotificationApps") {
-      PaymentNotificationStore.observedApps(context)
+    AsyncFunction("getSupportedNotificationApps") {
+      PaymentNotificationStore.supportedApps(context)
     }
 
     AsyncFunction("configureNotificationSync") {

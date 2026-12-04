@@ -20,7 +20,7 @@ import { useAuth } from '@/hooks/use-auth';
 import {
   acknowledgeQueuedNotificationAlerts,
   configureAutomaticNotificationSync,
-  loadObservedNotificationApps,
+  loadSupportedNotificationApps,
   notificationAccessEnabled,
   openNotificationSettings,
   readQueuedNotificationAlerts,
@@ -61,7 +61,7 @@ export default function MonitorScreen() {
     setNotificationRefreshing(true);
     try {
       const enabled = await notificationAccessEnabled();
-      const sources = Platform.OS === 'android' ? await loadObservedNotificationApps() : [];
+      const sources = Platform.OS === 'android' ? await loadSupportedNotificationApps() : [];
       setNotificationAccess(enabled);
       setNotificationSources(sources);
     } catch (refreshError) {
@@ -77,7 +77,7 @@ export default function MonitorScreen() {
       try {
         const hasPermission = await hasSmsReadPermission();
         const hasNotificationPermission = await notificationAccessEnabled();
-        const sources = Platform.OS === 'android' ? await loadObservedNotificationApps() : [];
+        const sources = Platform.OS === 'android' ? await loadSupportedNotificationApps() : [];
         if (active) {
           setPermissionGranted(hasPermission);
           setNotificationAccess(hasNotificationPermission);
@@ -171,7 +171,7 @@ export default function MonitorScreen() {
   const confirmNotificationAccess = () => {
     Alert.alert(
       'Enable payment notification access?',
-      'Android grants access to notifications across apps. Pay Gateway records app names for the picker, then reads only the apps you select. It parses payment metadata on-device and automatically uploads only amount, direction, time, app name and optional reference. Notification text and unrelated notifications are not uploaded.',
+      'Android grants access to notifications across apps. Pay Gateway shows only supported payment apps and reads only the apps you select. It parses payment metadata on-device and automatically uploads only amount, direction, time, app name and optional reference. Notification text and unrelated notifications are not uploaded.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -282,7 +282,7 @@ export default function MonitorScreen() {
 
         <Text style={styles.section}>Payment app notifications</Text>
         <Text style={styles.helper}>
-          Android notification access is broad. Pay Gateway records app names for the picker, then reads only apps you select. Matching notifications are parsed locally; raw text and unrelated notifications are never uploaded. Parsed payment metadata is automatically sent to your backend when available.
+          Android notification access is broad. Pay Gateway lists only supported payment apps installed on your phone, then reads only apps you select. Matching notifications are parsed locally; raw text and unrelated notifications are never uploaded. Parsed payment metadata is automatically sent to your backend when available.
         </Text>
         <View style={styles.notificationPermission}>
           <View style={styles.permissionIcon}>
@@ -352,10 +352,10 @@ export default function MonitorScreen() {
           </View>
         ) : (
           <EmptyState
-            title={notificationAccess ? 'No notification apps seen yet' : 'Enable access to discover apps'}
+            title={notificationAccess ? 'No supported payment apps installed' : 'Enable access to select apps'}
             description={notificationAccess
-              ? 'Receive a payment notification from Amazon Pay or another UPI app, then tap Refresh app list.'
-              : 'Grant Android notification access, then receive a notification from the apps you want to monitor.'}
+              ? 'Install a supported payment app, then tap Refresh app list.'
+              : 'Grant Android notification access, then select an installed supported payment app.'}
             icon="notifications-outline"
           />
         )}

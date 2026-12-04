@@ -3,7 +3,7 @@ import {
   acknowledgeNotificationPaymentAlerts,
   clearNotificationSync,
   configureNotificationSync,
-  getObservedNotificationApps,
+  getSupportedNotificationApps,
   hasNotificationAccess,
   openNotificationAccessSettings,
   readNotificationPaymentAlerts,
@@ -28,9 +28,9 @@ export async function openNotificationSettings() {
   return openNotificationAccessSettings();
 }
 
-export async function loadObservedNotificationApps(): Promise<NotificationAppSource[]> {
+export async function loadSupportedNotificationApps(): Promise<NotificationAppSource[]> {
   requireAndroid();
-  return getObservedNotificationApps();
+  return getSupportedNotificationApps();
 }
 
 export async function configureAutomaticNotificationSync(
