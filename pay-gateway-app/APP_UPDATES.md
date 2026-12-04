@@ -1,6 +1,6 @@
 # Android app updates
 
-The app checks the public GitHub Releases page through `GET /api/app-update` at launch and when it returns to the foreground. The backend caches release metadata for five minutes. A newer stable `vX.Y.Z` release displays an optional prompt; choosing **Later** snoozes that version for 24 hours.
+The app checks the public GitHub Releases page through `GET /api/app-update` at launch and when it returns to the foreground. The backend caches release metadata for five minutes. A newer stable `vX.Y.Z` release displays an optional prompt; choosing **Later** dismisses it for the current foreground session, and the app checks again the next time it opens or returns to the foreground.
 
 The updater selects `app-release.apk` for ARM64 phones or `app-armeabi-v7a-release.apk` for ARMv7 phones. Attach both APKs to every stable GitHub Release. Draft and prerelease versions are ignored.
 

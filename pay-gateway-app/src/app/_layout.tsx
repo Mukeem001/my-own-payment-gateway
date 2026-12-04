@@ -314,6 +314,7 @@ export default function RootLayout() {
             <Stack.Screen name="notifications" />
             <Stack.Screen name="settings" />
             <Stack.Screen name="payment-orders" />
+            <Stack.Screen name="website-orders" />
           </Stack>
         </ThemeProvider>
       </SmsPaymentsProvider>

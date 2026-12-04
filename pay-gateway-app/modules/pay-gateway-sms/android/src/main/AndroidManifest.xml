@@ -7,6 +7,7 @@
     <package android:name="com.google.android.apps.nbu.paisa.user" />
     <package android:name="com.google.android.apps.nbu.paisa.merchant" />
     <package android:name="com.bharatpe.app" />
+    <package android:name="com.amazon.mShop.android.shopping" />
     <package android:name="in.amazon.mShop.android.shopping" />
     <package android:name="com.amazon.sellermobile.android" />
     <package android:name="com.mobikwik_new" />

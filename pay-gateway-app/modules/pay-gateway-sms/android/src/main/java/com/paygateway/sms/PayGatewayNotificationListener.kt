@@ -89,6 +89,7 @@ internal object SupportedNotificationApps {
     "com.google.android.apps.nbu.paisa.user" to "Google Pay",
     "com.google.android.apps.nbu.paisa.merchant" to "Google Pay for Business",
     "com.bharatpe.app" to "BharatPe for Business",
+    "com.amazon.mShop.android.shopping" to "Amazon Pay",
     "in.amazon.mShop.android.shopping" to "Amazon Pay",
     "com.amazon.sellermobile.android" to "Amazon Seller / Merchant services",
     "com.mobikwik_new" to "MobiKwik",

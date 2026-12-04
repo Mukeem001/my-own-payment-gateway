@@ -83,6 +83,22 @@ export default function DashboardScreen() {
           </Pressable>
         </View>
 
+        <Pressable
+          onPress={() => router.push('/website-orders')}
+          style={styles.websiteOrdersAction}
+          accessibilityRole="button"
+          accessibilityLabel="Open website orders"
+        >
+          <View style={styles.websiteOrdersIcon}>
+            <Ionicons name="globe-outline" size={19} color={colors.primaryLight} />
+          </View>
+          <View style={styles.websiteOrdersCopy}>
+            <Text style={styles.websiteOrdersTitle}>Website orders</Text>
+            <Text style={styles.websiteOrdersDescription}>View checkout amounts and matching status</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.faint} />
+        </Pressable>
+
         <View style={styles.sectionHeading}>
           <Text style={styles.sectionTitle}>Credit alerts · 7 days</Text>
           <Text style={styles.chartValue}>{formatAmount(week.reduce((sum, day) => sum + day.total, 0))}</Text>
@@ -134,6 +150,11 @@ const styles = StyleSheet.create({
   quickAction: { width: '23%', alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 15, paddingVertical: 13 },
   quickIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: colors.cardRaised, alignItems: 'center', justifyContent: 'center' },
   quickLabel: { color: colors.muted, fontSize: 11, fontWeight: '600', marginTop: 8 },
+  websiteOrdersAction: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 15, padding: 13, marginTop: -12, marginBottom: 24 },
+  websiteOrdersIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' },
+  websiteOrdersCopy: { flex: 1 },
+  websiteOrdersTitle: { color: colors.text, fontSize: 13, fontWeight: '700' },
+  websiteOrdersDescription: { color: colors.muted, fontSize: 11, marginTop: 3 },
   chartValue: { color: colors.text, fontSize: 13, fontWeight: '700' },
   chartLabel: { color: colors.muted, fontWeight: '400', fontSize: 11 },
   chart: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 16, height: 145, marginBottom: 25 },
