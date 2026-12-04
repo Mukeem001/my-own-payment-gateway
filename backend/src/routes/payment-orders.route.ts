@@ -13,6 +13,7 @@ import {
   serializePaymentOrder,
 } from '../services/payment-order.service';
 import { canMerchantConfirmWebsiteOrder } from '../utils/payment-order-confirmation';
+import { parsePaginationParams } from '../utils/pagination';
 
 const paymentOrdersRouter = Router();
 
@@ -22,18 +23,35 @@ function isDuplicateKeyError(error: unknown) {
 
 paymentOrdersRouter.use(requireAuth);
 
-paymentOrdersRouter.get('/', async (_request, response, next) => {
+paymentOrdersRouter.get('/', async (request, response, next) => {
   try {
     const userId = response.locals.userId as string;
-    const websiteOrdersOnly = _request.query.source === 'website';
+    const websiteOrdersOnly = request.query.source === 'website';
+    const pagination = parsePaginationParams(request.query.limit, request.query.offset);
+    if ('error' in pagination) {
+      response.status(400).json({ error: pagination.error });
+      return;
+    }
+
     await expirePaymentOrders(userId);
-    const orders = await PaymentOrder.find({
+    const query = PaymentOrder.find({
       userId,
       ...(websiteOrdersOnly ? { merchantOrderId: { $exists: true } } : {}),
     })
-      .sort({ createdAt: -1 })
-      .limit(websiteOrdersOnly ? 100 : 50)
-      .lean();
+      .sort({ createdAt: -1 });
+    if (pagination.requested) {
+      const orders = await query
+        .skip(pagination.offset)
+        .limit(pagination.limit + 1)
+        .lean();
+      response.json({
+        items: orders.slice(0, pagination.limit).map((order) => serializePaymentOrder(order)),
+        hasMore: orders.length > pagination.limit,
+      });
+      return;
+    }
+
+    const orders = await query.limit(websiteOrdersOnly ? 100 : 50).lean();
     response.json(orders.map((order) => serializePaymentOrder(order)));
   } catch (error) {
     next(error);

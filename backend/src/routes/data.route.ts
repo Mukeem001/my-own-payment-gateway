@@ -15,6 +15,7 @@ import {
   SUPPORTED_NOTIFICATION_APP_PACKAGES,
 } from '../utils/supported-notification-apps';
 import { generateMerchantApiKey, hashMerchantApiKey } from '../utils/merchant-api-key';
+import { parsePaginationParams } from '../utils/pagination';
 
 const dataRouter = Router();
 const MAX_SYNC_BATCH = 300;
@@ -180,6 +181,37 @@ async function getSummary(userId: string) {
             $group: {
               _id: null,
               transactionCount: { $sum: 1 },
+              creditTransactionCount: {
+                $sum: { $cond: [{ $eq: ['$direction', 'credit'] }, 1, 0] },
+              },
+              verifiedCreditCount: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $eq: ['$direction', 'credit'] },
+                        { $eq: ['$status', 'verified'] },
+                      ],
+                    },
+                    1,
+                    0,
+                  ],
+                },
+              },
+              unverifiedCreditCount: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $eq: ['$direction', 'credit'] },
+                        { $eq: ['$status', 'unverified'] },
+                      ],
+                    },
+                    1,
+                    0,
+                  ],
+                },
+              },
               creditAlertsTotal: {
                 $sum: { $cond: [{ $eq: ['$direction', 'credit'] }, '$amount', 0] },
               },
@@ -238,6 +270,9 @@ async function getSummary(userId: string) {
   ]);
   const totals = result.totals[0] ?? {
     transactionCount: 0,
+    creditTransactionCount: 0,
+    verifiedCreditCount: 0,
+    unverifiedCreditCount: 0,
     creditAlertsTotal: 0,
     debitAlertsTotal: 0,
     todayCreditAlertsTotal: 0,
@@ -259,6 +294,9 @@ async function getSummary(userId: string) {
 
   return {
     transactionCount: totals.transactionCount,
+    creditTransactionCount: totals.creditTransactionCount,
+    verifiedCreditCount: totals.verifiedCreditCount,
+    unverifiedCreditCount: totals.unverifiedCreditCount,
     creditAlertsTotal: totals.creditAlertsTotal,
     debitAlertsTotal: totals.debitAlertsTotal,
     todayCreditAlertsTotal: totals.todayCreditAlertsTotal,
@@ -283,6 +321,7 @@ dataRouter.get('/wallet', async (_request, response, next) => {
     const summary = await getSummary(response.locals.userId);
     response.json({
       verifiedBalance: null,
+      creditTransactionCount: summary.creditTransactionCount,
       creditAlertsTotal: summary.creditAlertsTotal,
       debitAlertsTotal: summary.debitAlertsTotal,
       transactionCount: summary.transactionCount,
@@ -294,15 +333,32 @@ dataRouter.get('/wallet', async (_request, response, next) => {
   }
 });
 
-dataRouter.get('/transactions', async (_request, response, next) => {
+dataRouter.get('/transactions', async (request, response, next) => {
   try {
-    const records = await TransactionRecord.find({
+    const pagination = parsePaginationParams(request.query.limit, request.query.offset);
+    if ('error' in pagination) {
+      response.status(400).json({ error: pagination.error });
+      return;
+    }
+
+    const query = TransactionRecord.find({
       userId: response.locals.userId,
       ...visibleTransactionOriginFilter,
     })
-      .sort({ occurredAt: -1 })
-      .limit(500)
-      .lean();
+      .sort({ occurredAt: -1 });
+    if (pagination.requested) {
+      const records = await query
+        .skip(pagination.offset)
+        .limit(pagination.limit + 1)
+        .lean();
+      response.json({
+        items: records.slice(0, pagination.limit).map(serializeTransaction),
+        hasMore: records.length > pagination.limit,
+      });
+      return;
+    }
+
+    const records = await query.limit(500).lean();
     response.json(records.map(serializeTransaction));
   } catch (error) {
     next(error);
@@ -482,13 +538,21 @@ dataRouter.post('/transactions/notification-sync', async (request, response, nex
   }
 });
 
-dataRouter.get('/notifications', async (_request, response, next) => {
+dataRouter.get('/notifications', async (request, response, next) => {
   try {
-    const records = await NotificationRecord.find({ userId: response.locals.userId })
-      .sort({ createdAt: -1 })
-      .limit(100)
-      .lean();
-    response.json(records.map((record) => ({
+    const userId = response.locals.userId as string;
+    const pagination = parsePaginationParams(request.query.limit, request.query.offset);
+    if ('error' in pagination) {
+      response.status(400).json({ error: pagination.error });
+      return;
+    }
+
+    const query = NotificationRecord.find({ userId })
+      .sort({ createdAt: -1 });
+    const records = pagination.requested
+      ? await query.skip(pagination.offset).limit(pagination.limit + 1).lean()
+      : await query.limit(100).lean();
+    const items = (pagination.requested ? records.slice(0, pagination.limit) : records).map((record) => ({
       id: record._id.toString(),
       title: record.title,
       description: record.description,
@@ -501,7 +565,17 @@ dataRouter.get('/notifications', async (_request, response, next) => {
       }),
       kind: record.kind,
       unread: !record.isRead,
-    })));
+    }));
+
+    if (pagination.requested) {
+      response.json({
+        items,
+        hasMore: records.length > pagination.limit,
+        meta: { unreadCount: await NotificationRecord.countDocuments({ userId, isRead: false }) },
+      });
+      return;
+    }
+    response.json(items);
   } catch (error) {
     next(error);
   }

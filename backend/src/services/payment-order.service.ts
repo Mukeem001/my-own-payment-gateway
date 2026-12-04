@@ -6,7 +6,7 @@ import { AppSettings } from '../models/app-settings.model';
 import { PaymentOrder } from '../models/payment-order.model';
 import { getAlertMatchUpdate } from '../utils/payment-order-matching';
 
-export const PAYMENT_ORDER_TTL_MS = 30 * 60 * 1000;
+export const PAYMENT_ORDER_TTL_MS = 10 * 60 * 1000;
 
 const merchantVpaPattern = /^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$/;
 
