@@ -1,5 +1,6 @@
 import type {
   AppNotification,
+  AppUpdateRelease,
   DashboardData,
   GeneratedMerchantApiKey,
   IntegrationSettings,
@@ -155,6 +156,7 @@ export const api = {
   saveMonitorSettings: (settings: MonitorSettings) =>
     request<MonitorSettings>('/api/monitor/settings', { method: 'PUT', body: JSON.stringify(settings) }),
   settings: () => request<UserSettings>('/api/settings'),
+  latestAppRelease: () => request<AppUpdateRelease | null>('/api/app-update'),
   integration: () => request<IntegrationSettings>('/api/integration'),
   generateMerchantApiKey: () =>
     request<GeneratedMerchantApiKey>('/api/integration/merchant-key', { method: 'POST' }),

@@ -3,6 +3,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import helmet from 'helmet';
 import { env } from './config/env';
 import authRouter from './routes/auth.route';
+import appUpdateRouter from './routes/app-update.route';
 import dataRouter from './routes/data.route';
 import healthRouter from './routes/health.route';
 import { checkoutOrdersRouter, merchantOrdersRouter } from './routes/merchant-checkout.route';
@@ -15,6 +16,7 @@ app.use(helmet());
 app.use(cors({ origin: env.corsOrigins }));
 app.use(express.json({ limit: '100kb' }));
 app.use('/api/auth', authRouter);
+app.use('/api/app-update', appUpdateRouter);
 app.use('/api/health', healthRouter);
 app.use('/api/merchant/orders', merchantOrdersRouter);
 app.use('/api/checkout/orders', checkoutOrdersRouter);

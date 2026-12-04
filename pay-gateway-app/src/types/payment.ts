@@ -74,6 +74,15 @@ export type GeneratedMerchantApiKey = {
   merchantUserId: string;
 };
 
+export type AppUpdateRelease = {
+  version: string;
+  name: string;
+  notes: string;
+  publishedAt: string | null;
+  arm64ApkUrl: string | null;
+  armv7ApkUrl: string | null;
+};
+
 export type PaymentOrderStatus = 'pending' | 'sms_candidate' | 'merchant_confirmed' | 'expired';
 
 export type PaymentOrder = {
