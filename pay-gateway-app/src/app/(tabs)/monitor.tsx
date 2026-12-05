@@ -233,7 +233,7 @@ export default function MonitorScreen() {
   const confirmNotificationAccess = () => {
     Alert.alert(
       'Enable payment notification access?',
-      'Android grants broad notification access. Pay Gateway ignores every app outside its supported payment-app list before reading notification text. Only apps you select are parsed. If Android blocks the switch, open App info, tap ⋮, choose Allow restricted settings, return here, and try again.',
+      'Android grants broad notification access. Pay Gateway ignores every app outside its supported payment-app list before reading notification text. Only selected apps are parsed; only payment metadata (amount, direction, time, app name and optional reference) is uploaded. Notification text and unrelated notifications stay on your device. If Android blocks the switch, open App info, tap ⋮, choose Allow restricted settings, return here, and try again.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -389,7 +389,7 @@ export default function MonitorScreen() {
 
         <Text style={styles.section}>Payment app notifications</Text>
         <Text style={styles.helper}>
-          Select apps here even before granting access. Android notification access must be enabled before alerts can be read; every unselected or unsupported app is ignored.
+          Select apps here even before granting access. Android notification access must be enabled before alerts can be read. Only selected supported apps are parsed; only payment metadata is synced, never notification text or unrelated notifications.
         </Text>
         <View style={styles.notificationPermission}>
           <View style={styles.permissionIcon}>
