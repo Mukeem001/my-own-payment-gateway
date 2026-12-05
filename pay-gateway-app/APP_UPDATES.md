@@ -1,8 +1,10 @@
 # Android app updates
 
-The app checks the public GitHub Releases page through `GET /api/app-update` at launch and when it returns to the foreground. The backend caches release metadata for five minutes. A newer stable `vX.Y.Z` release displays an optional prompt; choosing **Later** dismisses it for the current foreground session, and the app checks again the next time it opens or returns to the foreground.
+The app checks `GET /api/app-update` at launch and when it returns to the foreground. The backend serves the active release from the protected APK manager first, falling back to the latest stable GitHub Release when no manual release is active. The backend caches release metadata for five minutes. A newer stable `vX.Y.Z` release displays an optional prompt; choosing **Later** dismisses it for the current foreground session, and the app checks again the next time it opens or returns to the foreground.
 
 The updater selects `app-release.apk` for ARM64 phones or `app-armeabi-v7a-release.apk` for ARMv7 phones. Attach both APKs to every stable GitHub Release. Draft and prerelease versions are ignored.
+
+For manual releases, make sure each update URL serves the APK for that same release. Android checks the APK's actual package and version code, not the backend's version label; a stale APK with a lower version code is rejected as a downgrade. The manager's single-file upload is used for both architectures, so upload a universal APK there, or provide separate ARM64 and ARMv7 URLs.
 
 ## Publishing a release
 
@@ -28,6 +30,17 @@ The updater selects `app-release.apk` for ARM64 phones or `app-armeabi-v7a-relea
      pay-gateway-app/android/app/build/outputs/apk/release/app-armeabi-v7a-release.apk
    ```
 
+For the protected APK manager's single-file upload, build a universal APK containing both supported phone architectures:
+
+```sh
+cd pay-gateway-app/android
+./gradlew --no-daemon assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+```
+
+Upload the resulting `app/build/outputs/apk/release/app-release.apk` as the universal APK. For separate public URLs, use the two ABI-specific APKs instead.
+
 Use the same Android signing key for every release; Android will reject an update signed with a different key. The current APKs use the existing local Android debug key, so keep that key safe and build future updates with it.
+
+Before activating a manual release, download each configured URL and verify the APK's package name, version name, and version code match the release form. An active manual release takes precedence over GitHub assets.
 
 The updater is first included in v1.0.5. Older installed versions do not contain the updater and must install v1.0.5 manually once. Android also requires the user to allow installs from Pay Gateway when prompted and confirm each installation.
