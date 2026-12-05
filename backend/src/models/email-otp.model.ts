@@ -3,7 +3,7 @@ import { model, models, Schema, type InferSchemaType } from 'mongoose';
 const emailOtpSchema = new Schema(
   {
     email: { type: String, required: true, lowercase: true, trim: true, maxlength: 254 },
-    purpose: { type: String, required: true, enum: ['register', 'password-reset'] },
+    purpose: { type: String, required: true, enum: ['register', 'password-reset', 'profile-email-change'] },
     codeHash: { type: String, required: true },
     sentAt: { type: Date, required: true },
     expiresAt: { type: Date, required: true },

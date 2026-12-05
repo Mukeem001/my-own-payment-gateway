@@ -1,15 +1,15 @@
 import { useEffect } from 'react';
-import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import appConfig from '../../app.json';
 import { colors } from '@/constants/design';
 import { useAuth } from '@/hooks/use-auth';
 
 export default function SplashScreen() {
   const { isReady, user } = useAuth();
-  const appVersion = Constants.expoConfig?.version ?? '1.0.0';
+  const appVersion = appConfig.expo.version;
 
   useEffect(() => {
     if (!isReady) return;

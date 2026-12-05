@@ -5,6 +5,8 @@ import type {
   GeneratedMerchantApiKey,
   IntegrationSettings,
   MonitorSettings,
+  PageRequest,
+  PaginatedResponse,
   PaymentOrder,
   Transaction,
   UserSettings,
@@ -94,13 +96,44 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   login: (identifier: string, password: string) =>
     request<AuthResult>('/api/auth/login', { method: 'POST', body: JSON.stringify({ identifier, password }) }),
-  register: (data: { name: string; identifier: string; password: string }) =>
+  requestRegistrationOtp: (email: string) =>
+    request<{ message: string }>('/api/auth/register/request-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+  requestProfileEmailOtp: (email: string) =>
+    request<{ message: string }>('/api/auth/profile/email/request-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+  updateProfile: (data: { name: string; email: string; mobile: string; otp?: string }) =>
+    request<{ user: AuthUser }>('/api/auth/profile', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  register: (data: { name: string; email: string; password: string; otp: string }) =>
     request<AuthResult>('/api/auth/register', { method: 'POST', body: JSON.stringify(data) }),
+  requestPasswordResetOtp: (email: string) =>
+    request<{ message: string }>('/api/auth/password-reset/request-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+  resetPassword: (data: { email: string; otp: string; password: string }) =>
+    request<{ message: string }>('/api/auth/password-reset', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   me: () => request<{ user: AuthUser }>('/api/auth/me'),
   health: () => request<{ status: string; database: string; timestamp: string }>('/api/health'),
   dashboard: () => request<DashboardData>('/api/dashboard'),
-  paymentOrders: () => request<PaymentOrder[]>('/api/payment-orders'),
-  websiteOrders: () => request<PaymentOrder[]>('/api/payment-orders?source=website'),
+  paymentOrders: (page: PageRequest = { limit: 10, offset: 0 }) =>
+    request<PaginatedResponse<PaymentOrder>>(
+      `/api/payment-orders?limit=${page.limit}&offset=${page.offset}`,
+    ),
+  websiteOrders: (page: PageRequest = { limit: 10, offset: 0 }) =>
+    request<PaginatedResponse<PaymentOrder>>(
+      `/api/payment-orders?source=website&limit=${page.limit}&offset=${page.offset}`,
+    ),
   confirmWebsiteOrder: (id: string) =>
     request<PaymentOrder>(`/api/payment-orders/${encodeURIComponent(id)}/confirm`, { method: 'POST' }),
   createPaymentOrder: (amount: number) =>
@@ -110,7 +143,10 @@ export const api = {
     }),
   paymentOrder: (id: string) =>
     request<PaymentOrder>(`/api/payment-orders/${encodeURIComponent(id)}`),
-  transactions: () => request<Transaction[]>('/api/transactions'),
+  transactions: (page: PageRequest = { limit: 10, offset: 0 }) =>
+    request<PaginatedResponse<Transaction>>(
+      `/api/transactions?limit=${page.limit}&offset=${page.offset}`,
+    ),
   transaction: (id: string) => request<Transaction>(`/api/transactions/${encodeURIComponent(id)}`),
   syncSmsMetadata: (alerts: SmsPaymentAlert[]) =>
     request<{ insertedCount: number; transactions: Transaction[] }>('/api/transactions/sms-sync', {
@@ -142,7 +178,10 @@ export const api = {
       }),
     }),
   wallet: () => request<WalletData>('/api/wallet'),
-  notifications: () => request<AppNotification[]>('/api/notifications'),
+  notifications: (page: PageRequest = { limit: 10, offset: 0 }) =>
+    request<PaginatedResponse<AppNotification>>(
+      `/api/notifications?limit=${page.limit}&offset=${page.offset}`,
+    ),
   markNotificationRead: (id: string) =>
     request<{ success: boolean }>(`/api/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' }),
   markAllNotificationsRead: () =>

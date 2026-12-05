@@ -1,17 +1,19 @@
-import { useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import {
   ApiErrorState,
   CustomButton,
   CustomHeader,
   CustomInput,
+  LoadMoreButton,
   LoadingIndicator,
+  TRANSACTION_PAGE_SIZE,
 } from '@/components/fintech-ui';
 import { colors, spacing } from '@/constants/design';
-import { useApiResource } from '@/hooks/use-api-resource';
+import { usePaginatedApiResource } from '@/hooks/use-api-resource';
 import { api } from '@/services/api';
 import type { PaymentOrder } from '@/types/payment';
 
@@ -19,18 +21,53 @@ const formatAmount = (amount: number) =>
   `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function orderStatusLabel(order: PaymentOrder) {
-  if (order.status === 'sms_candidate') return 'SMS MATCH · UNVERIFIED';
+  if (order.status === 'sms_candidate') return 'ALERT MATCH · UNVERIFIED';
   if (order.status === 'expired') return 'EXPIRED';
   return 'AWAITING PAYMENT';
 }
 
 export default function PaymentOrdersScreen() {
-  const { data: orders, loading, error, refresh } = useApiResource(api.paymentOrders);
+  const {
+    data: orders,
+    loading,
+    loadingMore,
+    error,
+    hasMore,
+    loadMore,
+    refresh,
+  } = usePaginatedApiResource(api.paymentOrders, TRANSACTION_PAGE_SIZE);
   const [amount, setAmount] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<PaymentOrder | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [actionError, setActionError] = useState('');
+  const orderRefreshInProgress = useRef(false);
+  const hasPendingOrders = (orders ?? []).some((order) => order.status === 'pending');
+
+  const refreshOrdersQuietly = useCallback(async () => {
+    if (orderRefreshInProgress.current) return;
+    orderRefreshInProgress.current = true;
+    try {
+      await refresh();
+    } finally {
+      orderRefreshInProgress.current = false;
+    }
+  }, [refresh]);
+
+  useFocusEffect(useCallback(() => {
+    if (!hasPendingOrders) return;
+    void refreshOrdersQuietly();
+    const interval = setInterval(() => {
+      if (AppState.currentState === 'active') void refreshOrdersQuietly();
+    }, 5000);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refreshOrdersQuietly();
+    });
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, [hasPendingOrders, refreshOrdersQuietly]));
 
   useEffect(() => {
     if (!selectedOrder) return;
@@ -65,7 +102,6 @@ export default function PaymentOrdersScreen() {
       const created = await api.createPaymentOrder(parsedAmount);
       setSelectedOrder(created);
       setAmount('');
-      await refresh();
     } catch (createError) {
       setActionError(createError instanceof Error ? createError.message : 'Could not create the payment order.');
     } finally {
@@ -98,14 +134,14 @@ export default function PaymentOrdersScreen() {
           <Ionicons name="shield-checkmark-outline" size={18} color={colors.primaryLight} />
           <Text style={styles.disclosureText}>
             QR payments go directly through the payer’s UPI app and bank. This app does not verify settlement.
-            An SMS amount match is only a candidate, never proof that an order is paid.
+            An SMS or notification amount match is only a candidate, never proof that an order is paid.
           </Text>
         </View>
 
         <View style={styles.formCard}>
           <Text style={styles.sectionTitle}>New order</Text>
           <Text style={styles.helper}>
-            Enter the exact order total. Each active order amount must be unique for 30 minutes so a synced credit can be matched unambiguously.
+            Enter the exact order total. Each active order amount stays unique for 10 minutes so a synced credit can be matched unambiguously.
           </Text>
           <CustomInput
             label="Amount (INR)"
@@ -142,7 +178,7 @@ export default function PaymentOrdersScreen() {
               {selectedOrder.status === 'pending'
                 ? `Order matching window ends ${new Date(selectedOrder.expiresAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}. A shared UPI QR cannot be remotely revoked; payments after this time will not auto-match.`
                 : selectedOrder.status === 'sms_candidate'
-                  ? 'A credit SMS amount matched. Check your bank/UPI account directly before fulfilling the order.'
+                  ? 'A credit SMS or selected-app notification amount matched. Verify directly in your bank/UPI account; this order is not confirmed paid.'
                   : 'This order matching window has ended. A saved copy of the UPI QR may still be usable, but payments will not auto-match.'}
             </Text>
           </View>
@@ -155,7 +191,7 @@ export default function PaymentOrdersScreen() {
             <Text style={styles.refreshText}>Refresh</Text>
           </Pressable>
         </View>
-        {loading || detailLoading ? <LoadingIndicator label={detailLoading ? 'Loading order…' : 'Loading orders…'} /> : null}
+        {(loading && !orders) || detailLoading ? <LoadingIndicator label={detailLoading ? 'Loading order…' : 'Loading orders…'} /> : null}
         {error ? <ApiErrorState message={error} onRetry={refresh} /> : null}
         <View style={styles.orders}>
           {(orders ?? []).map((order) => (
@@ -179,6 +215,12 @@ export default function PaymentOrdersScreen() {
             <Text style={styles.empty}>No orders yet. Create an order to generate its UPI QR.</Text>
           ) : null}
         </View>
+        <LoadMoreButton
+          remaining={0}
+          hasMore={hasMore}
+          loading={loadingMore}
+          onPress={() => { void loadMore(); }}
+        />
       </ScrollView>
     </SafeAreaView>
   );

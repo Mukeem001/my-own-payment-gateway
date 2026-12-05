@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.provider.Settings
 import android.provider.Telephony
 import expo.modules.kotlin.exception.Exceptions
@@ -76,6 +77,15 @@ class PayGatewaySmsModule : Module() {
       context.startActivity(
         Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
           .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+      )
+    }
+
+    AsyncFunction("openAppDetailsSettings") {
+      context.startActivity(
+        Intent(
+          Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+          Uri.fromParts("package", context.packageName, null),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
       )
     }
 

@@ -1,6 +1,6 @@
 import { createHmac, randomInt } from 'node:crypto';
 
-export type EmailOtpPurpose = 'register' | 'password-reset';
+export type EmailOtpPurpose = 'register' | 'password-reset' | 'profile-email-change';
 
 export function generateEmailOtp() {
   return randomInt(100_000, 1_000_000).toString();

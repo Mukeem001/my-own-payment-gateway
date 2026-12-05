@@ -3,10 +3,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Redirect, router } from 'expo-router';
-import { ApiErrorState, CustomHeader, EmptyState, LoadingIndicator } from '@/components/fintech-ui';
+import { ApiErrorState, CustomHeader, EmptyState, LoadMoreButton, LoadingIndicator, TRANSACTION_PAGE_SIZE } from '@/components/fintech-ui';
 import { colors, spacing } from '@/constants/design';
 import { api } from '@/services/api';
-import { useApiResource } from '@/hooks/use-api-resource';
+import { usePaginatedApiResource } from '@/hooks/use-api-resource';
 import { useAuth } from '@/hooks/use-auth';
 import type { AppNotification } from '@/types/payment';
 
@@ -26,16 +26,28 @@ const iconColors: Record<AppNotification['kind'], string> = {
 
 export default function NotificationsScreen() {
   const { user, isReady } = useAuth();
-  const { data: items, setData, loading, error, refresh } = useApiResource(api.notifications);
+  const {
+    data: items,
+    setData,
+    loading,
+    loadingMore,
+    error,
+    hasMore,
+    loadMore,
+    meta,
+    setMeta,
+    refresh,
+  } = usePaginatedApiResource(api.notifications, TRANSACTION_PAGE_SIZE);
   const [updating, setUpdating] = useState(false);
   const notifications = items ?? [];
-  const unreadCount = notifications.filter((item) => item.unread).length;
+  const unreadCount = meta?.unreadCount ?? notifications.filter((item) => item.unread).length;
 
   const markAllRead = async () => {
     setUpdating(true);
     try {
       await api.markAllNotificationsRead();
       setData((current) => current?.map((item) => ({ ...item, unread: false })) ?? []);
+      setMeta((current) => current ? { ...current, unreadCount: 0 } : current);
     } catch (cause) {
       Alert.alert('Could not update notifications', cause instanceof Error ? cause.message : 'Please try again.');
     } finally {
@@ -83,6 +95,12 @@ export default function NotificationsScreen() {
             ))}
           </View>
         ) : !loading && !error ? <EmptyState title="You’re all caught up" description="New alerts will appear after a manual sync." icon="notifications-outline" /> : null}
+        <LoadMoreButton
+          remaining={0}
+          hasMore={hasMore}
+          loading={loadingMore}
+          onPress={() => { void loadMore(); }}
+        />
         <Text style={styles.disclaimer}>Notifications are generated from data synced to your account. SMS alerts remain unverified.</Text>
       </ScrollView>
     </SafeAreaView>

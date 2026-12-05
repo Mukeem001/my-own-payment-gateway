@@ -200,10 +200,12 @@ internal object PaymentNotificationStore {
       "Notification sync requires a valid HTTP(S) backend URL."
     }
     require(token.isNotBlank()) { "An authentication token is required." }
-    require(allowedPackages.size <= 20 && allowedPackages.all { it in SupportedNotificationApps.labels }) {
-      "Choose only supported payment apps."
+    require(allowedPackages.size <= 20 && allowedPackages.all(::isValidPackageName)) {
+      "Provide up to 20 valid authorized app packages."
     }
-    val supportedPackages = allowedPackages.toSet()
+    val supportedPackages = allowedPackages.filter {
+      it in SupportedNotificationApps.labels
+    }.toSet()
 
     val prefs = preferences(context)
     val encryptedToken = encryptToken(token)
@@ -310,6 +312,9 @@ internal object PaymentNotificationStore {
     }
     prefs.edit().putString(key, retained.toString()).apply()
   }
+
+  private fun isValidPackageName(value: String) =
+    value.length <= 255 && value.matches(Regex("^[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+$"))
 
   private fun encryptToken(token: String): String {
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")

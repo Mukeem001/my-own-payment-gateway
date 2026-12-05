@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -45,7 +45,7 @@ export default function LoginScreen() {
         <Text style={styles.caption}>Sign in to your Pay Gateway account.</Text>
         <CustomInput label="Email or mobile number" icon="person-circle-outline" value={identifier} onChangeText={setIdentifier} placeholder="Email address or phone number" keyboardType="default" autoComplete="username" />
         <CustomInput label="Password" icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="Enter your password" secureTextEntry={!showPassword} rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'} rightIconLabel={showPassword ? 'Hide password' : 'Show password'} onRightIconPress={() => setShowPassword((value) => !value)} />
-        <Pressable onPress={() => setError('Password recovery is not available yet. Contact support if you cannot sign in.')} style={styles.forgot}>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/forgot-password' as Href)} style={styles.forgot}>
           <Text style={styles.forgotText}>Forgot password?</Text>
         </Pressable>
         {error ? <Text style={styles.error}>{error}</Text> : null}

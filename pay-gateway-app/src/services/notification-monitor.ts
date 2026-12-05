@@ -5,6 +5,7 @@ import {
   configureNotificationSync,
   getSupportedNotificationApps,
   hasNotificationAccess,
+  openAppDetailsSettings,
   openNotificationAccessSettings,
   readNotificationPaymentAlerts,
   type NotificationAppSource,
@@ -26,6 +27,11 @@ export async function notificationAccessEnabled() {
 export async function openNotificationSettings() {
   requireAndroid();
   return openNotificationAccessSettings();
+}
+
+export async function openPayGatewayAppSettings() {
+  requireAndroid();
+  return openAppDetailsSettings();
 }
 
 export async function loadSupportedNotificationApps(): Promise<NotificationAppSource[]> {

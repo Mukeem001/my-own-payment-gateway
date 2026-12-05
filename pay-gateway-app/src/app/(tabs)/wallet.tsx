@@ -1,14 +1,29 @@
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ApiErrorState, BalanceCard, CustomHeader, EmptyState, LoadingIndicator, StatisticsCard, TransactionCard } from '@/components/fintech-ui';
+import { ApiErrorState, BalanceCard, CustomHeader, EmptyState, LoadMoreButton, LoadingIndicator, StatisticsCard, TransactionCard, TRANSACTION_PAGE_SIZE } from '@/components/fintech-ui';
 import { colors, spacing } from '@/constants/design';
 import { api } from '@/services/api';
-import { useApiResource } from '@/hooks/use-api-resource';
+import { useApiResource, usePaginatedApiResource } from '@/hooks/use-api-resource';
 
 export default function WalletScreen() {
   const { data, loading, error, refresh } = useApiResource(api.wallet);
+  const {
+    data: transactions,
+    loading: transactionsLoading,
+    error: transactionsError,
+    refresh: refreshTransactions,
+    hasMore: transactionsHasMore,
+    loadingMore: transactionsLoadingMore,
+    loadMore: loadMoreTransactions,
+  } = usePaginatedApiResource(api.transactions, TRANSACTION_PAGE_SIZE);
+  const [visibleTransactionCount, setVisibleTransactionCount] = useState(TRANSACTION_PAGE_SIZE);
+  const creditTransactions = useMemo(
+    () => (transactions ?? []).filter((transaction) => transaction.direction === 'credit'),
+    [transactions],
+  );
   const weekly = data?.weeklyCredits ?? [];
   const maxCredit = Math.max(1, ...weekly.map((day) => day.total));
 
@@ -24,10 +39,11 @@ export default function WalletScreen() {
         />
         <View style={styles.stats}>
           <StatisticsCard label="Credit alert total" value={data ? `₹${data.creditAlertsTotal.toLocaleString('en-IN')}` : '—'} icon="arrow-down-circle-outline" color={colors.success} />
-          <StatisticsCard label="Debit alert total" value={data ? `₹${data.debitAlertsTotal.toLocaleString('en-IN')}` : '—'} icon="arrow-up-circle-outline" color={colors.warning} />
+          <StatisticsCard label="Credit transactions" value={loading ? '—' : `${data?.creditTransactionCount ?? 0}`} icon="receipt-outline" />
         </View>
-        {loading ? <LoadingIndicator label="Loading wallet activity…" /> : null}
+        {loading || transactionsLoading ? <LoadingIndicator label="Loading wallet activity…" /> : null}
         {error ? <ApiErrorState message={error} onRetry={refresh} /> : null}
+        {transactionsError ? <ApiErrorState message={transactionsError} onRetry={refreshTransactions} /> : null}
         <View style={styles.info}>
           <View style={styles.infoIcon}><Ionicons name="information-circle-outline" size={18} color={colors.primaryLight} /></View>
           <View style={styles.infoCopy}>
@@ -51,9 +67,18 @@ export default function WalletScreen() {
           <Text onPress={() => router.push('/transactions')} style={styles.link}>See all</Text>
         </View>
         <View style={styles.list}>
-          {(data?.recentTransactions ?? []).map((item) => <TransactionCard key={item.id} item={item} onPress={() => router.push({ pathname: '/transactions/[id]', params: { id: item.id } })} />)}
-          {!loading && !error && !data?.recentTransactions.length ? <EmptyState title="No synced payment alerts" description="Manually sync authorized SMS metadata from the monitor page." icon="wallet-outline" /> : null}
+          {creditTransactions.slice(0, visibleTransactionCount).map((item) => <TransactionCard key={item.id} item={item} onPress={() => router.push({ pathname: '/transactions/[id]', params: { id: item.id } })} />)}
+          {!transactionsLoading && !transactionsError && creditTransactions.length === 0 ? <EmptyState title="No credit transactions" description="Manually sync authorized SMS metadata from the monitor page." icon="wallet-outline" /> : null}
         </View>
+        <LoadMoreButton
+          remaining={creditTransactions.length - visibleTransactionCount}
+          hasMore={transactionsHasMore}
+          loading={transactionsLoadingMore}
+          onPress={() => {
+            setVisibleTransactionCount((count) => count + TRANSACTION_PAGE_SIZE);
+            if (transactionsHasMore) void loadMoreTransactions();
+          }}
+        />
       </ScrollView>
     </SafeAreaView>
   );

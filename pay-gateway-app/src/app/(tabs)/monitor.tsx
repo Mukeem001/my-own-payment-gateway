@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
@@ -8,13 +8,15 @@ import {
   CustomHeader,
   CustomInput,
   EmptyState,
+  LoadMoreButton,
   LoadingIndicator,
   TransactionCard,
   ApiErrorState,
+  TRANSACTION_PAGE_SIZE,
 } from '@/components/fintech-ui';
 import { colors, spacing } from '@/constants/design';
 import { api } from '@/services/api';
-import { useApiResource } from '@/hooks/use-api-resource';
+import { useApiResource, usePaginatedApiResource } from '@/hooks/use-api-resource';
 import { useSmsPayments } from '@/hooks/use-sms-payments';
 import { useAuth } from '@/hooks/use-auth';
 import {
@@ -22,6 +24,7 @@ import {
   configureAutomaticNotificationSync,
   loadSupportedNotificationApps,
   notificationAccessEnabled,
+  openPayGatewayAppSettings,
   openNotificationSettings,
   readQueuedNotificationAlerts,
 } from '@/services/notification-monitor';
@@ -33,13 +36,42 @@ import {
 import { toSmsTransaction } from '@/utils/sms-transaction';
 
 const EMPTY_NOTIFICATION_APPS: string[] = [];
+const SUPPORTED_NOTIFICATION_PACKAGES = new Set([
+  'com.phonepe.app',
+  'com.phonepe.app.business',
+  'net.one97.paytm',
+  'com.paytm.business',
+  'com.google.android.apps.nbu.paisa.user',
+  'com.google.android.apps.nbu.paisa.merchant',
+  'com.bharatpe.app',
+  'com.amazon.mShop.android.shopping',
+  'in.amazon.mShop.android.shopping',
+  'com.amazon.sellermobile.android',
+  'com.mobikwik_new',
+  'com.mobikwik.business',
+  'com.apbl.merchant',
+  'com.fampay.in',
+  'com.nextbillion.groww',
+  'com.tatadigital.tcp',
+  'money.jupiter',
+  'indwin.c3.shareapp',
+]);
 
 export default function MonitorScreen() {
   const { user } = useAuth();
   const userId = user?.id;
   const { alerts, addAlerts, clearAlerts } = useSmsPayments();
   const { data: monitorSettings, loading: settingsLoading, error: settingsError, refresh: refreshSettings } = useApiResource(api.monitorSettings);
-  const { data: savedTransactions, loading: transactionsLoading, error: transactionsError, refresh: refreshTransactions } = useApiResource(api.transactions);
+  const {
+    data: savedTransactions,
+    loading: transactionsLoading,
+    loadingMore: transactionsLoadingMore,
+    error: transactionsError,
+    hasMore: transactionsHasMore,
+    loadMore: loadMoreTransactions,
+    refresh: refreshTransactions,
+  } = usePaginatedApiResource(api.transactions, TRANSACTION_PAGE_SIZE);
+  const [visibleSavedAlertCount, setVisibleSavedAlertCount] = useState(TRANSACTION_PAGE_SIZE);
   const [senderOverrides, setSenderOverrides] = useState<string[] | null>(null);
   const senders = senderOverrides ?? monitorSettings?.authorizedSenders ?? [];
   const [senderInput, setSenderInput] = useState('');
@@ -54,8 +86,28 @@ export default function MonitorScreen() {
   const [notificationRefreshing, setNotificationRefreshing] = useState(false);
   const [notificationSyncing, setNotificationSyncing] = useState(false);
   const [notificationSaving, setNotificationSaving] = useState(false);
-  const authorizedApps =
-    notificationAppOverrides ?? monitorSettings?.authorizedNotificationApps ?? EMPTY_NOTIFICATION_APPS;
+  const [smsPermissionRequesting, setSmsPermissionRequesting] = useState(false);
+  const savedAlertTransactions = useMemo(() => {
+    const savedSourceIds = new Set(
+      (savedTransactions ?? [])
+        .map((item) => item.sourceId)
+        .filter((sourceId): sourceId is string => Boolean(sourceId)),
+    );
+    const savedCredits = (savedTransactions ?? []).filter(
+      (item) => (item.origin === 'sms' || item.origin === 'notification') && item.direction === 'credit',
+    );
+    const unsyncedCredits = alerts
+      .filter((alert) => !savedSourceIds.has(alert.id))
+      .map(toSmsTransaction)
+      .filter((item) => item.direction === 'credit');
+    return [...savedCredits, ...unsyncedCredits];
+  }, [alerts, savedTransactions]);
+  const authorizedApps = useMemo(
+    () => (
+      notificationAppOverrides ?? monitorSettings?.authorizedNotificationApps ?? EMPTY_NOTIFICATION_APPS
+    ).filter((packageName) => SUPPORTED_NOTIFICATION_PACKAGES.has(packageName)),
+    [monitorSettings?.authorizedNotificationApps, notificationAppOverrides],
+  );
 
   const refreshNotificationSources = async () => {
     setNotificationRefreshing(true);
@@ -92,7 +144,13 @@ export default function MonitorScreen() {
       }
     };
     void loadSettings();
-    return () => { active = false; };
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void loadSettings();
+    });
+    return () => {
+      active = false;
+      subscription.remove();
+    };
   }, []);
 
   useEffect(() => {
@@ -144,6 +202,10 @@ export default function MonitorScreen() {
 
   const toggleNotificationApp = async (packageName: string) => {
     if (!user || notificationSaving) return;
+    if (!SUPPORTED_NOTIFICATION_PACKAGES.has(packageName)) {
+      setError('Only the supported payment apps shown here can be selected.');
+      return;
+    }
     const updated = authorizedApps.includes(packageName)
       ? authorizedApps.filter((app) => app !== packageName)
       : [...authorizedApps, packageName];
@@ -171,11 +233,19 @@ export default function MonitorScreen() {
   const confirmNotificationAccess = () => {
     Alert.alert(
       'Enable payment notification access?',
-      'Android grants access to notifications across apps. Pay Gateway shows only supported payment apps and reads only the apps you select. It parses payment metadata on-device and automatically uploads only amount, direction, time, app name and optional reference. Notification text and unrelated notifications are not uploaded.',
+      'Android grants broad notification access. Pay Gateway ignores every app outside its supported payment-app list before reading notification text. Only apps you select are parsed. If Android blocks the switch, open App info, tap ⋮, choose Allow restricted settings, return here, and try again.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Open settings',
+          text: 'App info',
+          onPress: () => {
+            void openPayGatewayAppSettings().catch((settingsError: unknown) => {
+              setError(settingsError instanceof Error ? settingsError.message : 'Could not open notification settings.');
+            });
+          },
+        },
+        {
+          text: 'Notification settings',
           onPress: () => {
             void openNotificationSettings().catch((settingsError: unknown) => {
               setError(settingsError instanceof Error ? settingsError.message : 'Could not open notification settings.');
@@ -184,6 +254,28 @@ export default function MonitorScreen() {
         },
       ],
     );
+  };
+
+  const showSmsRestrictedSettingsGuide = () => {
+    Alert.alert(
+      'Android blocked SMS permission',
+      'READ_SMS is hard-restricted: Android requires the installer to authorize it. Installing this APK from a browser or file manager may block the Allow button. “Allow restricted settings” does not unlock SMS. For device testing, install through ADB without --restrict-permissions, then request SMS access again.',
+      [{ text: 'OK' }],
+    );
+  };
+
+  const requestSmsPermissionFromSettings = async () => {
+    setSmsPermissionRequesting(true);
+    setError('');
+    try {
+      const granted = await requestSmsReadPermission();
+      setPermissionGranted(granted);
+      if (!granted) showSmsRestrictedSettingsGuide();
+    } catch (permissionError) {
+      setError(permissionError instanceof Error ? permissionError.message : 'Could not request SMS permission.');
+    } finally {
+      setSmsPermissionRequesting(false);
+    }
   };
 
   const enableNotificationAccess = () => {
@@ -224,7 +316,7 @@ export default function MonitorScreen() {
       const granted = permissionGranted || await requestSmsReadPermission();
       if (!granted) {
         setPermissionGranted(false);
-        setError('SMS permission was not granted. Install the updated Android build and allow SMS access to sync.');
+        showSmsRestrictedSettingsGuide();
         return;
       }
 
@@ -269,11 +361,26 @@ export default function MonitorScreen() {
           <View style={styles.permissionCopy}>
             <Text style={styles.permissionTitle}>Android SMS inbox permission</Text>
             <Text style={styles.permissionText}>
-              {permissionGranted ? 'Granted. Inbox is read only after you tap Sync.' : 'Not granted. Android will ask only after you confirm a sync.'}
+              {permissionGranted
+                ? 'Granted. Inbox is read only after you tap Sync.'
+                : 'Not granted. A downloaded APK may need an authorized installer before Android lets you grant SMS access.'}
             </Text>
           </View>
           <Text style={[styles.status, permissionGranted && styles.granted]}>{permissionGranted ? 'GRANTED' : 'NOT GRANTED'}</Text>
         </View>
+        {!permissionGranted ? (
+          <Pressable
+            onPress={() => { void requestSmsPermissionFromSettings(); }}
+            style={styles.refreshApps}
+            accessibilityRole="button"
+            disabled={smsPermissionRequesting || Platform.OS !== 'android'}
+          >
+            <Ionicons name="lock-open-outline" size={18} color={colors.primaryLight} />
+            <Text style={styles.refreshAppsText}>
+              {smsPermissionRequesting ? 'Requesting SMS access…' : 'Grant SMS inbox permission'}
+            </Text>
+          </Pressable>
+        ) : null}
 
         <View style={styles.disclosure}>
           <Ionicons name="shield-checkmark-outline" size={18} color={colors.primaryLight} />
@@ -282,7 +389,7 @@ export default function MonitorScreen() {
 
         <Text style={styles.section}>Payment app notifications</Text>
         <Text style={styles.helper}>
-          Android notification access is broad. Pay Gateway lists only supported payment apps installed on your phone, then reads only apps you select. Matching notifications are parsed locally; raw text and unrelated notifications are never uploaded. Parsed payment metadata is automatically sent to your backend when available.
+          Select apps here even before granting access. Android notification access must be enabled before alerts can be read; every unselected or unsupported app is ignored.
         </Text>
         <View style={styles.notificationPermission}>
           <View style={styles.permissionIcon}>
@@ -317,7 +424,7 @@ export default function MonitorScreen() {
           >
             <Ionicons name="refresh-outline" size={18} color={colors.primaryLight} />
             <Text style={styles.refreshAppsText}>
-              {notificationRefreshing ? 'Refreshing apps…' : 'Refresh app list'}
+              {notificationRefreshing ? 'Refreshing supported apps…' : 'Refresh app list'}
             </Text>
           </Pressable>
         </View>
@@ -330,9 +437,9 @@ export default function MonitorScreen() {
                   key={app.packageName}
                   onPress={() => { void toggleNotificationApp(app.packageName); }}
                   style={styles.senderRow}
-                  disabled={!notificationAccess || notificationSaving}
+                  disabled={notificationSaving}
                   accessibilityRole="checkbox"
-                  accessibilityState={{ checked: isAuthorized, disabled: !notificationAccess || notificationSaving }}
+                  accessibilityState={{ checked: isAuthorized, disabled: notificationSaving }}
                 >
                   <View style={styles.senderIcon}>
                     <Ionicons name="phone-portrait-outline" size={16} color={colors.primaryLight} />
@@ -352,10 +459,10 @@ export default function MonitorScreen() {
           </View>
         ) : (
           <EmptyState
-            title={notificationAccess ? 'No supported payment apps installed' : 'Enable access to select apps'}
+            title={notificationAccess ? 'No supported apps installed' : 'Enable notification access'}
             description={notificationAccess
-              ? 'Install a supported payment app, then tap Refresh app list.'
-              : 'Grant Android notification access, then select an installed supported payment app.'}
+              ? 'Install one of the supported payment apps from the screenshots, then tap Refresh app list.'
+              : 'Grant Android notification access to show only installed apps from the supported list.'}
             icon="notifications-outline"
           />
         )}
@@ -418,13 +525,9 @@ export default function MonitorScreen() {
           <Text style={styles.section}>Saved payment alerts</Text>
           {alerts.length > 0 ? <Text onPress={() => clearAlerts()} style={styles.clear}>Clear local</Text> : null}
         </View>
-        {(savedTransactions?.filter((item) => item.origin === 'sms' || item.origin === 'notification') ?? []).length || alerts.length ? (
+        {savedAlertTransactions.length ? (
           <View style={styles.history}>
-          {[...(savedTransactions?.filter((item) => item.origin === 'sms' || item.origin === 'notification') ?? []), ...alerts
-              .filter((alert) => !(savedTransactions ?? []).some((item) => item.sourceId === alert.id))
-              .map((alert) => toSmsTransaction(alert))]
-              .slice(0, 10)
-              .map((transaction) => (
+            {savedAlertTransactions.slice(0, visibleSavedAlertCount).map((transaction) => (
               <TransactionCard
                 key={transaction.id}
                 item={transaction}
@@ -435,6 +538,15 @@ export default function MonitorScreen() {
         ) : (
           <EmptyState title="No payment alerts yet" description="After permission and sender authorization, confirm a manual sync. Alerts will be saved here as unverified." icon="chatbubble-ellipses-outline" />
         )}
+        <LoadMoreButton
+          remaining={savedAlertTransactions.length - visibleSavedAlertCount}
+          hasMore={transactionsHasMore}
+          loading={transactionsLoadingMore}
+          onPress={() => {
+            setVisibleSavedAlertCount((count) => count + TRANSACTION_PAGE_SIZE);
+            if (transactionsHasMore) void loadMoreTransactions();
+          }}
+        />
         <View style={styles.warning}>
           <Ionicons name="information-circle-outline" size={16} color={colors.warning} />
           <Text style={styles.warningText}>An SMS is not proof of payment. These alerts never increase wallet balance or change verification status.</Text>

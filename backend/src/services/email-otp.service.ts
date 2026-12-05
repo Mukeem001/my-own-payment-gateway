@@ -68,8 +68,12 @@ export async function sendEmailOtp(email: string, purpose: EmailOtpPurpose) {
 
   const subject = purpose === 'register'
     ? 'Verify your Pay Gateway email'
-    : 'Reset your Pay Gateway password';
-  const action = purpose === 'register' ? 'verify your email address' : 'reset your password';
+    : purpose === 'password-reset'
+      ? 'Reset your Pay Gateway password'
+      : 'Verify your new Pay Gateway email';
+  const action = purpose === 'register' || purpose === 'profile-email-change'
+    ? 'verify your email address'
+    : 'reset your password';
 
   try {
     await sendResendEmail({

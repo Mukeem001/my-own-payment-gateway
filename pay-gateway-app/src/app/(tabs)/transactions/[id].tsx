@@ -16,7 +16,8 @@ export default function TransactionDetailScreen() {
   const loadTransaction = useCallback(() => api.transaction(id), [id]);
   const { data: savedTransaction, loading, error, refresh } = useApiResource(loadTransaction);
   const localTransaction = alerts.map(toSmsTransaction).find((item) => item.id === id);
-  const transaction = savedTransaction ?? localTransaction;
+  const requestedTransaction = savedTransaction ?? localTransaction;
+  const transaction = requestedTransaction?.direction === 'credit' ? requestedTransaction : undefined;
   const isSample = transaction?.origin === 'sample';
 
   return (
@@ -28,8 +29,8 @@ export default function TransactionDetailScreen() {
         {transaction ? (
           <>
             <View style={styles.amountCard}>
-              <View style={styles.successIcon}><Ionicons name={transaction.direction === 'credit' ? 'arrow-down' : 'arrow-up'} size={22} color={colors.success} /></View>
-              <Text style={styles.amountLabel}>{transaction.direction === 'credit' ? 'Credit received' : 'Debit sent'}</Text>
+              <View style={styles.successIcon}><Ionicons name="arrow-down" size={22} color={colors.success} /></View>
+              <Text style={styles.amountLabel}>Credit received</Text>
               <Text style={styles.amount}>₹{transaction.amount.toLocaleString('en-IN')}</Text>
               <StatusBadge status={transaction.status} isSample={isSample} />
               <Text style={styles.demo}>{isSample ? 'SAMPLE TRANSACTION' : 'SMS ALERT · UNVERIFIED'}</Text>
@@ -62,8 +63,12 @@ export default function TransactionDetailScreen() {
         ) : (
           <View style={styles.notFound}>
             <Ionicons name="alert-circle-outline" size={32} color={colors.warning} />
-            <Text style={styles.notFoundTitle}>Transaction not found</Text>
-            <Text style={styles.verifyText}>This item may no longer be available in your account.</Text>
+            <Text style={styles.notFoundTitle}>{requestedTransaction ? 'Credit transactions only' : 'Transaction not found'}</Text>
+            <Text style={styles.verifyText}>
+              {requestedTransaction
+                ? 'Only credit transactions are available in the app.'
+                : 'This item may no longer be available in your account.'}
+            </Text>
           </View>
         )}
       </ScrollView>

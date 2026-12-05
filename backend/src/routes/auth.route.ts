@@ -226,4 +226,119 @@ authRouter.get('/me', requireAuth, async (_request, response, next) => {
   }
 });
 
+authRouter.post('/profile/email/request-otp', requireAuth, otpRequestLimiter, async (request, response, next) => {
+  const body: unknown = request.body;
+  const email = isRecord(body) ? normalizeEmail(body.email) : null;
+  if (!email) {
+    response.status(400).json({ error: 'Enter a valid email address.' });
+    return;
+  }
+
+  try {
+    const user = await User.findById(response.locals.userId);
+    if (!user) {
+      response.status(401).json({ error: 'This account is no longer available.' });
+      return;
+    }
+    if (user.email === email) {
+      response.status(400).json({ error: 'This is already your current email address.' });
+      return;
+    }
+    if (await User.exists({ email })) {
+      response.status(409).json({ error: 'An account with this email already exists.' });
+      return;
+    }
+
+    await sendEmailOtp(email, 'profile-email-change');
+    response.json({ message: 'A verification code has been sent to your new email address.' });
+  } catch (error) {
+    handleEmailOtpRequestError(error, response, next);
+  }
+});
+
+authRouter.put('/profile', requireAuth, async (request, response, next) => {
+  const body: unknown = request.body;
+  if (!isRecord(body)) {
+    response.status(400).json({ error: 'Enter your name, email address, and mobile number.' });
+    return;
+  }
+
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const email = normalizeEmail(body.email);
+  const mobileInput = typeof body.mobile === 'string' ? body.mobile.trim() : '';
+  const mobile = mobileInput ? mobileInput.replace(/[\s-]/g, '') : '';
+  const otp = typeof body.otp === 'string' ? body.otp.trim() : '';
+
+  if (name.length < 2 || name.length > 80) {
+    response.status(400).json({ error: 'Name must be between 2 and 80 characters.' });
+    return;
+  }
+  if (body.email !== '' && !email) {
+    response.status(400).json({ error: 'Enter a valid email address.' });
+    return;
+  }
+  if (mobile && !mobilePattern.test(mobile)) {
+    response.status(400).json({ error: 'Enter a valid mobile number.' });
+    return;
+  }
+
+  try {
+    const user = await User.findById(response.locals.userId);
+    if (!user) {
+      response.status(401).json({ error: 'This account is no longer available.' });
+      return;
+    }
+
+    if (user.email && !email) {
+      response.status(400).json({ error: 'Your account email cannot be removed.' });
+      return;
+    }
+    if (!email && !mobile) {
+      response.status(400).json({ error: 'Add an email address or mobile number to keep your account accessible.' });
+      return;
+    }
+
+    const emailChanged = (user.email ?? '') !== (email ?? '');
+    if (emailChanged && !/^\d{6}$/.test(otp)) {
+      response.status(400).json({ error: 'Verify your new email address before saving your profile.' });
+      return;
+    }
+    if (emailChanged && await User.exists({ email, _id: { $ne: user._id } })) {
+      response.status(409).json({ error: 'An account with this email already exists.' });
+      return;
+    }
+    if (mobile && await User.exists({ mobile, _id: { $ne: user._id } })) {
+      response.status(409).json({ error: 'An account with this mobile number already exists.' });
+      return;
+    }
+    if (emailChanged && !(await consumeEmailOtp(email!, 'profile-email-change', otp))) {
+      response.status(400).json({ error: 'The verification code is invalid or expired. Request a new code and try again.' });
+      return;
+    }
+
+    const update: Record<string, unknown> = { name };
+    if (email) update.email = email;
+    if (mobile) update.mobile = mobile;
+    const unset: Record<string, 1> = {};
+    if (!mobile) unset.mobile = 1;
+    const updatedUser = await User.findByIdAndUpdate(
+      user._id,
+      { $set: update, ...(Object.keys(unset).length ? { $unset: unset } : {}) },
+      { new: true, runValidators: true },
+    );
+    if (!updatedUser) {
+      response.status(401).json({ error: 'This account is no longer available.' });
+      return;
+    }
+
+    response.json({ user: publicUser(updatedUser) });
+  } catch (error) {
+    if (isRecord(error) && error.code === 11000) {
+      response.status(409).json({ error: 'That email address or mobile number is already in use.' });
+      return;
+    }
+    next(error);
+  }
+});
+
 export default authRouter;

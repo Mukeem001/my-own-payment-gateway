@@ -66,6 +66,7 @@ function AppUpdatePrompt() {
   const checking = useRef(false);
   const dismissedVersion = useRef<string | null>(null);
   const installAttempted = useRef(false);
+  const updateActionInProgress = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -129,7 +130,8 @@ function AppUpdatePrompt() {
   };
 
   const downloadAndInstall = async () => {
-    if (!release || !downloadUrl) return;
+    if (!release || !downloadUrl || updateActionInProgress.current) return;
+    updateActionInProgress.current = true;
     setDownloading(true);
     setDownloadProgress(0);
     setDownloadError('');
@@ -168,6 +170,7 @@ function AppUpdatePrompt() {
     } catch (error) {
       setDownloadError(error instanceof Error ? error.message : 'Could not download or open the app installer.');
     } finally {
+      updateActionInProgress.current = false;
       setDownloading(false);
     }
   };
@@ -311,8 +314,10 @@ export default function RootLayout() {
             <Stack.Screen name="onboarding" />
             <Stack.Screen name="login" />
             <Stack.Screen name="register" />
+            <Stack.Screen name="forgot-password" />
             <Stack.Screen name="notifications" />
             <Stack.Screen name="settings" />
+            <Stack.Screen name="profile-edit" />
             <Stack.Screen name="payment-orders" />
             <Stack.Screen name="website-orders" />
           </Stack>

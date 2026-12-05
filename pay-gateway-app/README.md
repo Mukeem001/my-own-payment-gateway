@@ -28,9 +28,17 @@ Payment-app notification monitoring is also Android-only and requires the user t
 
 This version does not connect to a bank or payment-gateway provider API. A verified bank balance and independently confirmed payments are unavailable until such a provider integration is configured; the wallet deliberately displays no verified balance.
 
-The **Create QR** action creates an order in the authenticated backend and displays a UPI QR for the merchant UPI ID configured in the backend `.env`. Its alert-matching window is 30 minutes; a direct-UPI QR cannot be remotely revoked, and payments after that window will not auto-match. Active orders must have distinct exact amounts. SMS sync or selected-app notification monitoring can label an order as an unverified candidate when a credit amount matches; neither confirms payment nor changes the wallet balance. Verify funds in the bank/UPI account before fulfilling an order.
+The **Create QR** action creates an order in the authenticated backend and displays a UPI QR for the merchant UPI ID configured in the backend `.env`. Its alert-matching window is 10 minutes; a direct-UPI QR cannot be remotely revoked, and payments after that window will not auto-match. Active orders must have distinct exact amounts. SMS sync or selected-app notification monitoring can label an order as an unverified candidate when a credit amount matches; neither confirms payment nor changes the wallet balance. Verify funds in the bank/UPI account before fulfilling an order.
 
-`READ_SMS` is a restricted Google Play permission. The app's money-management use case is subject to Play review and approval; sideloading an APK does not guarantee Play eligibility. See [Google Play's SMS permission policy](https://support.google.com/googleplay/android-developer/answer/10208820). Do not publish without the required declaration, prominent disclosure, and privacy-policy review.
+Transaction, website-order, QR-order, and notification lists initially load 10 records. Use **Load more** to fetch additional records only when needed.
+
+`READ_SMS` is hard-restricted by Android: the installer must allowlist it before the user can grant it. Installing a downloaded APK through a browser or file manager may leave SMS permission ungrantable; **Allow restricted settings** is a separate control and does not unlock SMS. For local device testing, enable USB debugging, connect the phone, then install from this folder with Android Debug Bridge:
+
+```bash
+adb install -r android/app/build/outputs/apk/release/app-release.apk
+```
+
+Do not pass `--restrict-permissions`. After installation, open the app and grant SMS access when prompted. For Google Play distribution, this app's SMS use case requires a Play policy declaration and approval; approval is not guaranteed. See [Google Play's SMS permission policy](https://support.google.com/googleplay/android-developer/answer/10208820).
 
 ## Build an Android APK with EAS
 

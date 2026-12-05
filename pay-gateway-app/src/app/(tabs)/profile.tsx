@@ -1,13 +1,16 @@
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as Application from 'expo-application';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import appConfig from '../../../app.json';
 import { CustomHeader } from '@/components/fintech-ui';
 import { colors, spacing } from '@/constants/design';
 import { useAuth } from '@/hooks/use-auth';
 
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
+  const appVersion = Application.nativeApplicationVersion ?? appConfig.expo.version;
 
   const signOut = async () => {
     try {
@@ -30,7 +33,7 @@ export default function ProfileScreen() {
         </View>
         <Text style={styles.section}>Account</Text>
         <View style={styles.menu}>
-          <ProfileRow icon="person-outline" label="Personal information" detail={user?.identifier ?? 'No personal details stored'} onPress={() => Alert.alert('Personal information', user ? `${user.name}\n${user.identifier}` : 'This demo does not store personal profile details.')} />
+          <ProfileRow icon="person-outline" label="Personal information" detail={user?.identifier ?? 'No personal details stored'} onPress={() => user ? router.push('/profile-edit') : Alert.alert('Sign in required', 'Sign in to edit your personal information.')} />
           <ProfileRow icon="settings-outline" label="Settings" detail="Preferences and privacy" onPress={() => router.push('/settings')} />
           <ProfileRow icon="notifications-outline" label="Notifications" detail="Sample payment and account updates" onPress={() => router.push('/notifications')} />
           <ProfileRow icon="shield-checkmark-outline" label="Security" detail={user ? 'Password-protected account' : 'No account connected'} onPress={() => Alert.alert('Security settings', user ? 'Your account is protected by a hashed password and expiring authentication token.' : 'Sign in to connect your account.')} />
@@ -39,7 +42,7 @@ export default function ProfileScreen() {
           <Ionicons name="log-out-outline" size={19} color={colors.danger} />
           <Text style={styles.logoutText}>{user ? 'Sign out' : 'Exit demo'}</Text>
         </Pressable>
-        <Text style={styles.version}>PAY GATEWAY · VERSION 1.0.0</Text>
+        <Text style={styles.version}>PAY GATEWAY · VERSION {appVersion}</Text>
       </ScrollView>
     </SafeAreaView>
   );

@@ -12,8 +12,11 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/constants/design';
 import type { Transaction } from '@/types/payment';
+
+export const TRANSACTION_PAGE_SIZE = 10;
 
 export function CustomHeader({
   title,
@@ -143,6 +146,37 @@ export function SearchBar({
   );
 }
 
+export function LoadMoreButton({
+  remaining,
+  hasMore = false,
+  loading = false,
+  onPress,
+}: {
+  remaining: number;
+  hasMore?: boolean;
+  loading?: boolean;
+  onPress: () => void;
+}) {
+  if (remaining <= 0 && !hasMore) return null;
+
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={loading}
+      style={[styles.loadMore, loading ? styles.disabled : null]}
+      accessibilityRole="button"
+    >
+      {loading
+        ? <ActivityIndicator size="small" color={colors.primaryLight} />
+        : <Ionicons name="chevron-down-circle-outline" size={18} color={colors.primaryLight} />}
+      <Text style={styles.loadMoreText}>{loading ? 'Loading…' : 'Load more'}</Text>
+      {!loading && remaining > 0
+        ? <Text style={styles.loadMoreCount}>{remaining} remaining</Text>
+        : null}
+    </Pressable>
+  );
+}
+
 export function StatusBadge({
   status,
   isSample = false,
@@ -227,19 +261,20 @@ export function TransactionCard({
   item: Transaction;
   onPress: () => void;
 }) {
-  const credit = item.direction === 'credit';
+  if (item.direction !== 'credit') return null;
+
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.transaction, pressed && styles.pressed]}>
-      <View style={[styles.transactionIcon, { backgroundColor: credit ? colors.successTint : colors.primaryTint }]}>
-        <Ionicons name={credit ? 'arrow-down' : 'arrow-up'} size={18} color={credit ? colors.success : colors.primaryLight} />
+      <View style={[styles.transactionIcon, { backgroundColor: colors.successTint }]}>
+        <Ionicons name="arrow-down" size={18} color={colors.success} />
       </View>
       <View style={styles.transactionMain}>
         <Text style={styles.transactionName}>{item.name}</Text>
         <Text style={styles.transactionMeta}>{item.source} · {item.date}</Text>
       </View>
       <View style={styles.transactionAmountWrap}>
-        <Text style={[styles.transactionAmount, { color: credit ? colors.success : colors.text }]}>
-          {credit ? '+' : '−'}₹{item.amount.toLocaleString('en-IN')}
+        <Text style={[styles.transactionAmount, { color: colors.success }]}>
+          +₹{item.amount.toLocaleString('en-IN')}
         </Text>
         <StatusBadge status={item.status} isSample={item.origin === 'sample'} />
       </View>
@@ -291,6 +326,8 @@ export function LoadingSkeleton({ rows = 3 }: { rows?: number }) {
 }
 
 export function BottomNavigation() {
+  const insets = useSafeAreaInsets();
+
   return (
     <Tabs
       screenOptions={{
@@ -298,8 +335,11 @@ export function BottomNavigation() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.faint,
         tabBarLabelStyle: { fontSize: 11, fontWeight: '600', marginTop: 1 },
-        tabBarItemStyle: { paddingVertical: 3 },
+        tabBarItemStyle: { paddingVertical: 0 },
         tabBarStyle: {
+          height: 62 + insets.bottom,
+          paddingTop: 6,
+          paddingBottom: Math.max(insets.bottom, 8),
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
           borderTopWidth: StyleSheet.hairlineWidth,
@@ -374,7 +414,18 @@ export function FilterModal({
   onClose: () => void;
   onSelect: (value: string) => void;
 }) {
-  const options = ['All', 'SMS detected', 'Credit', 'Debit', 'Verified', 'Pending', 'Failed', 'Today', 'Last 7 days', 'Last 30 days'];
+  const options = [
+    'All',
+    'SMS detected',
+    'Verified',
+    'Pending',
+    'Failed',
+    'Today',
+    'Yesterday',
+    'Custom range',
+    'Last 7 days',
+    'Last 30 days',
+  ];
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.modalScrim} onPress={onClose}>
@@ -421,6 +472,9 @@ const styles = StyleSheet.create({
   buttonTextSecondary: { color: colors.muted },
   pressed: { opacity: 0.78 },
   disabled: { opacity: 0.5 },
+  loadMore: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 10, borderRadius: 13, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  loadMoreText: { color: colors.primaryLight, fontSize: 13, fontWeight: '700' },
+  loadMoreCount: { color: colors.faint, fontSize: 11 },
   inputWrap: { marginBottom: 16 },
   inputLabel: { color: colors.muted, fontSize: 13, fontWeight: '600', marginBottom: 8 },
   inputBox: { minHeight: 52, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },

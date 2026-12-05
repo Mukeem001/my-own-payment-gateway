@@ -7,10 +7,12 @@ import {
   ApiErrorState,
   CustomHeader,
   EmptyState,
+  LoadMoreButton,
   LoadingIndicator,
+  TRANSACTION_PAGE_SIZE,
 } from '@/components/fintech-ui';
 import { colors, spacing } from '@/constants/design';
-import { useApiResource } from '@/hooks/use-api-resource';
+import { useApiResource, usePaginatedApiResource } from '@/hooks/use-api-resource';
 import { api } from '@/services/api';
 import type { PaymentOrder } from '@/types/payment';
 
@@ -19,12 +21,12 @@ const formatAmount = (amount: number) =>
 
 function statusLabel(order: PaymentOrder) {
   const { status, confirmationMethod } = order;
-  if (status === 'sms_candidate') return 'ALERT MATCH · UNVERIFIED';
+  if (status === 'sms_candidate') return 'ALERT MATCH';
   if (status === 'merchant_confirmed') {
-    return confirmationMethod === 'sms_alert_auto' ? 'PAID · AUTO MATCH' : 'PAID · MANUALLY CONFIRMED';
+    return confirmationMethod === 'sms_alert_auto' ? 'AUTO CONFIRMED' : 'CONFIRMED';
   }
   if (status === 'expired') return 'EXPIRED';
-  return 'AWAITING PAYMENT';
+  return 'WAITING';
 }
 
 function statusColor(status: PaymentOrder['status']) {
@@ -37,27 +39,19 @@ function statusColor(status: PaymentOrder['status']) {
       : colors.primaryLight;
 }
 
-function statusDescription(order: PaymentOrder) {
-  const { status, confirmationMethod } = order;
-  if (status === 'sms_candidate') {
-    return 'An incoming alert matched this amount. Verify the payment in your bank/UPI account; this is not confirmed paid.';
-  }
-  if (status === 'merchant_confirmed') {
-    return confirmationMethod === 'sms_alert_auto'
-      ? 'Auto-confirmed from an incoming alert for testing. Incoming alerts can be spoofed or delayed and are not bank/provider verification.'
-      : 'You manually confirmed this payment after checking your bank/UPI account.';
-  }
-  if (status === 'expired') {
-    return 'The order matching window has ended.';
-  }
-  return 'Waiting for a matching payment alert. Status refreshes while this screen is open.';
-}
-
 export default function WebsiteOrdersScreen() {
-  const { data: orders, setData, loading, error, refresh } = useApiResource(api.websiteOrders);
+  const {
+    data: orders,
+    setData,
+    loading,
+    loadingMore,
+    error,
+    hasMore,
+    loadMore,
+    refresh,
+  } = usePaginatedApiResource(api.websiteOrders, TRANSACTION_PAGE_SIZE);
   const { data: settings, loading: settingsLoading, error: settingsError, refresh: refreshSettings } = useApiResource(api.settings);
   const [refreshing, setRefreshing] = useState(false);
-  const [refreshError, setRefreshError] = useState('');
   const [confirmingOrderId, setConfirmingOrderId] = useState<string | null>(null);
   const refreshInProgress = useRef(false);
   const websiteOrders = orders ?? [];
@@ -68,15 +62,12 @@ export default function WebsiteOrdersScreen() {
     refreshInProgress.current = true;
     if (showIndicator) setRefreshing(true);
     try {
-      setData(await api.websiteOrders());
-      setRefreshError('');
-    } catch (cause) {
-      setRefreshError(cause instanceof Error ? cause.message : 'Could not refresh website orders.');
+      await refresh();
     } finally {
       refreshInProgress.current = false;
       if (showIndicator) setRefreshing(false);
     }
-  }, [setData]);
+  }, [refresh]);
 
   const confirmWebsitePayment = useCallback((order: PaymentOrder) => {
     Alert.alert(
@@ -161,16 +152,10 @@ export default function WebsiteOrdersScreen() {
           </Text>
         </View>
 
-        {loading ? <LoadingIndicator label="Loading website orders…" /> : null}
+        {loading && !orders ? <LoadingIndicator label="Loading website orders…" /> : null}
         {error ? <ApiErrorState message={error} onRetry={refresh} /> : null}
         {settingsLoading ? <LoadingIndicator label="Loading approval settings…" /> : null}
         {settingsError ? <ApiErrorState message={settingsError} onRetry={refreshSettings} /> : null}
-        {refreshError ? (
-          <Text style={styles.error}>
-            {refreshError} <Text onPress={() => { void refreshOrdersQuietly(true); }} style={styles.retry}>Retry</Text>
-          </Text>
-        ) : null}
-
         {!loading && !error && websiteOrders.length === 0 ? (
           <EmptyState
             title="No website orders yet"
@@ -201,29 +186,25 @@ export default function WebsiteOrdersScreen() {
                   </Text>
                   <Text style={styles.referenceId}>{order.referenceId}</Text>
                 </View>
-                <Text style={[styles.status, { color }]}>{statusLabel(order)}</Text>
+                <Text style={[styles.status, { color }]} numberOfLines={1}>{statusLabel(order)}</Text>
               </View>
 
               <View style={styles.amountRow}>
-                <Text style={styles.amountLabel}>Payable amount</Text>
+                <Text style={styles.amountLabel}>Payable</Text>
                 <Text style={styles.amount}>{formatAmount(order.amount)}</Text>
               </View>
-              {order.baseAmount !== undefined ? (
+              {order.baseAmount !== undefined && order.baseAmount !== order.amount ? (
                 <View style={styles.amountDetails}>
-                  <Text style={styles.detailText}>Original total: {formatAmount(order.baseAmount)}</Text>
-                  {order.adjustment !== undefined ? (
-                    <Text style={styles.detailText}>Unique amount adjustment: +{formatAmount(order.adjustment)}</Text>
-                  ) : null}
+                  <Text style={styles.detailText}>Order total {formatAmount(order.baseAmount)}</Text>
                 </View>
               ) : null}
 
-              <Text style={styles.statusDescription}>{statusDescription(order)}</Text>
               <Text style={styles.expiry}>
                 {order.status === 'pending'
-                  ? `Matching window ends ${new Date(order.expiresAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`
+                  ? `Matching ends ${new Date(order.expiresAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`
                   : order.status === 'merchant_confirmed' && order.confirmedAt
-                    ? `Confirmed ${new Date(order.confirmedAt).toLocaleString('en-IN')}`
-                  : `Created ${new Date(order.createdAt).toLocaleString('en-IN')}`}
+                    ? `Confirmed ${new Date(order.confirmedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`
+                  : `Created ${new Date(order.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`}
               </Text>
               {order.status === 'sms_candidate' && manualApprovalEnabled ? (
                 <Pressable
@@ -242,6 +223,12 @@ export default function WebsiteOrdersScreen() {
             </View>
           );
         })}
+        <LoadMoreButton
+          remaining={0}
+          hasMore={hasMore}
+          loading={loadingMore}
+          onPress={() => { void loadMore(); }}
+        />
       </ScrollView>
     </SafeAreaView>
   );
@@ -253,23 +240,20 @@ const styles = StyleSheet.create({
   refreshButton: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   disclosure: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, backgroundColor: colors.primaryTint, borderRadius: 14, padding: 14, marginBottom: 16 },
   disclosureText: { flex: 1, color: colors.muted, fontSize: 12, lineHeight: 18 },
-  error: { color: colors.danger, fontSize: 12, lineHeight: 18, marginBottom: 12 },
-  retry: { color: colors.primaryLight, fontWeight: '700' },
   confirmButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 44, marginTop: 14, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.success },
   confirmButtonDisabled: { opacity: 0.6 },
   confirmButtonText: { color: colors.card, fontSize: 12, fontWeight: '700' },
-  orderCard: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 15, marginBottom: 12 },
+  orderCard: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 12, marginBottom: 9 },
   orderHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  orderIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  orderIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   orderIdentity: { flex: 1 },
   merchantOrderId: { color: colors.text, fontSize: 13, fontWeight: '700' },
-  referenceId: { color: colors.faint, fontSize: 10, marginTop: 4 },
-  status: { maxWidth: 115, fontSize: 9, fontWeight: '800', textAlign: 'right' },
-  amountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16 },
-  amountLabel: { color: colors.muted, fontSize: 12 },
-  amount: { color: colors.text, fontSize: 20, fontWeight: '800' },
-  amountDetails: { marginTop: 7, gap: 4 },
-  detailText: { color: colors.muted, fontSize: 11 },
-  statusDescription: { color: colors.muted, fontSize: 11, lineHeight: 17, marginTop: 12 },
-  expiry: { color: colors.faint, fontSize: 10, marginTop: 8 },
+  referenceId: { color: colors.faint, fontSize: 9, marginTop: 2 },
+  status: { maxWidth: 100, fontSize: 9, fontWeight: '800', textAlign: 'right' },
+  amountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
+  amountLabel: { color: colors.muted, fontSize: 11 },
+  amount: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  amountDetails: { marginTop: 3 },
+  detailText: { color: colors.muted, fontSize: 10 },
+  expiry: { color: colors.faint, fontSize: 9, marginTop: 5 },
 });

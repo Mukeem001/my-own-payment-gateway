@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
 import { Platform } from 'react-native';
-import { api, ApiError, setAuthToken, type AuthUser } from '@/services/api';
+import { api, ApiError, getAuthToken, setAuthToken, type AuthUser } from '@/services/api';
 
 const SESSION_KEY = 'pay-gateway-auth-session';
 
@@ -15,7 +15,10 @@ type AuthContextValue = {
   user: AuthUser | null;
   isReady: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (data: { name: string; identifier: string; password: string }) => Promise<void>;
+  requestRegistrationOtp: (email: string) => Promise<void>;
+  requestProfileEmailOtp: (email: string) => Promise<void>;
+  updateProfile: (data: { name: string; email: string; mobile: string; otp?: string }) => Promise<void>;
+  register: (data: { name: string; email: string; password: string; otp: string }) => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -109,6 +112,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
       await storeSession(session);
       setAuthToken(session.token);
       setUser(session.user);
+    },
+    async requestRegistrationOtp(email) {
+      await api.requestRegistrationOtp(email);
+    },
+    async requestProfileEmailOtp(email) {
+      await api.requestProfileEmailOtp(email);
+    },
+    async updateProfile(data) {
+      const token = getAuthToken();
+      if (!token) throw new Error('Your session expired. Please sign in again.');
+      const { user: updatedUser } = await api.updateProfile(data);
+      await storeSession({ token, user: updatedUser });
+      setUser(updatedUser);
     },
     async register(data) {
       const session = await api.register(data);

@@ -1,26 +1,54 @@
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ApiErrorState, BalanceCard, CustomHeader, LoadingIndicator, StatisticsCard, TransactionCard } from '@/components/fintech-ui';
+import { useMemo, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ApiErrorState, BalanceCard, CustomHeader, LoadMoreButton, LoadingIndicator, StatisticsCard, TransactionCard, TRANSACTION_PAGE_SIZE } from '@/components/fintech-ui';
 import { colors, spacing } from '@/constants/design';
 import { api } from '@/services/api';
-import { useApiResource } from '@/hooks/use-api-resource';
+import { useApiResource, usePaginatedApiResource } from '@/hooks/use-api-resource';
 
 const formatAmount = (value: number | undefined) =>
   value === undefined ? '—' : `₹${value.toLocaleString('en-IN')}`;
 
 export default function DashboardScreen() {
   const { data, loading, error, refresh } = useApiResource(api.dashboard);
+  const {
+    data: transactions,
+    loading: transactionsLoading,
+    error: transactionsError,
+    refresh: refreshTransactions,
+    hasMore: transactionsHasMore,
+    loadingMore: transactionsLoadingMore,
+    loadMore: loadMoreTransactions,
+  } = usePaginatedApiResource(api.transactions, TRANSACTION_PAGE_SIZE);
+  const [visibleTransactionCount, setVisibleTransactionCount] = useState(TRANSACTION_PAGE_SIZE);
   const week = data?.weeklyCredits ?? [];
   const maxCredit = Math.max(1, ...week.map((day) => day.total));
-  const recent = data?.recentTransactions ?? [];
-  const unverifiedCount = data?.statusCounts.unverified ?? 0;
-  const verifiedCount = data?.statusCounts.verified ?? 0;
+  const creditTransactions = useMemo(
+    () => (transactions ?? []).filter((transaction) => transaction.direction === 'credit'),
+    [transactions],
+  );
+  const refreshAll = () => {
+    refresh();
+    void refreshTransactions();
+  };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={(
+          <RefreshControl
+            refreshing={Boolean(data && loading)}
+            onRefresh={refreshAll}
+            colors={[colors.primaryLight]}
+            tintColor={colors.primaryLight}
+            progressBackgroundColor={colors.card}
+          />
+        )}
+      >
         <CustomHeader
           title="Payments overview"
           subtitle="Your account · synced payment alerts"
@@ -43,9 +71,9 @@ export default function DashboardScreen() {
         </View>
         <View style={styles.statGrid}>
           <StatisticsCard label="Credit alerts today" value={formatAmount(data?.todayCreditAlertsTotal)} icon="arrow-down-circle-outline" color={colors.success} />
-          <StatisticsCard label="All alerts" value={data ? `${data.transactionCount}` : '—'} icon="receipt-outline" />
-          <StatisticsCard label="Verified" value={`${verifiedCount}`} icon="checkmark-circle-outline" color={colors.success} />
-          <StatisticsCard label="Unverified SMS" value={`${unverifiedCount}`} icon="time-outline" color={colors.warning} />
+          <StatisticsCard label="Credit transactions" value={loading ? '—' : `${data?.creditTransactionCount ?? 0}`} icon="receipt-outline" />
+          <StatisticsCard label="Verified credits" value={loading ? '—' : `${data?.verifiedCreditCount ?? 0}`} icon="checkmark-circle-outline" color={colors.success} />
+          <StatisticsCard label="Unverified credits" value={loading ? '—' : `${data?.unverifiedCreditCount ?? 0}`} icon="time-outline" color={colors.warning} />
         </View>
 
         <View style={styles.connection}>
@@ -53,7 +81,11 @@ export default function DashboardScreen() {
           <View style={styles.connectionCopy}>
             <Text style={styles.connectionTitle}>{error ? 'Backend unavailable' : 'Backend connected'}</Text>
             <Text style={styles.connectionText}>
-              {error ? 'Live data could not be loaded.' : `${data?.transactionCount ?? 0} saved transaction alerts`}
+              {error
+                ? 'Live data could not be loaded.'
+                : transactionsLoading
+                  ? 'Loading credit transactions…'
+                  : `${data?.creditTransactionCount ?? 0} saved credit transactions`}
             </Text>
           </View>
           <View style={[styles.statusDot, error ? styles.statusError : null]} />
@@ -87,7 +119,6 @@ export default function DashboardScreen() {
           onPress={() => router.push('/website-orders')}
           style={styles.websiteOrdersAction}
           accessibilityRole="button"
-          accessibilityLabel="Open website orders"
         >
           <View style={styles.websiteOrdersIcon}>
             <Ionicons name="globe-outline" size={19} color={colors.primaryLight} />
@@ -100,19 +131,49 @@ export default function DashboardScreen() {
         </Pressable>
 
         <View style={styles.sectionHeading}>
-          <Text style={styles.sectionTitle}>Credit alerts · 7 days</Text>
-          <Text style={styles.chartValue}>{formatAmount(week.reduce((sum, day) => sum + day.total, 0))}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="View all credit alerts from the last 7 days"
+            onPress={() => router.push({ pathname: '/transactions', params: { filter: 'Last 7 days' } })}
+            style={styles.chartHeading}
+          >
+            <View>
+              <Text style={styles.sectionTitle}>Credit alerts · 7 days</Text>
+              <Text style={styles.chartHint}>Tap to filter and view transactions</Text>
+            </View>
+            <View style={styles.chartHeadingAction}>
+              <Text style={styles.chartValue}>{formatAmount(week.reduce((sum, day) => sum + day.total, 0))}</Text>
+              <Ionicons name="chevron-forward" size={16} color={colors.primaryLight} />
+            </View>
+          </Pressable>
         </View>
         <View style={styles.chart}>
           <View style={styles.chartBars}>
             {week.map((day) => (
-              <View key={day.date} style={styles.barSlot}>
+              <Pressable
+                key={day.date}
+                accessibilityRole="button"
+                accessibilityLabel={`View credit alerts for ${new Date(`${day.date}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}: ${formatAmount(day.total)}`}
+                onPress={() => router.push({ pathname: '/transactions', params: { date: day.date } })}
+                style={({ pressed }) => [styles.barSlot, pressed && styles.barPressed]}
+              >
+                <Text style={styles.barAmount}>{day.total ? formatAmount(day.total) : ''}</Text>
                 <View style={[styles.bar, { height: `${day.total ? Math.max(8, day.total / maxCredit * 100) : 3}%` }]} />
-              </View>
+              </Pressable>
             ))}
           </View>
           <View style={styles.chartDays}>
-            {week.map((day) => <Text style={styles.day} key={day.date}>{new Date(`${day.date}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'narrow' })}</Text>)}
+            {week.map((day) => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Filter credits for ${day.date}`}
+                key={day.date}
+                onPress={() => router.push({ pathname: '/transactions', params: { date: day.date } })}
+                style={styles.chartDayButton}
+              >
+                <Text style={styles.day}>{new Date(`${day.date}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'narrow' })}</Text>
+              </Pressable>
+            ))}
           </View>
         </View>
 
@@ -120,12 +181,23 @@ export default function DashboardScreen() {
           <Text style={styles.sectionTitle}>Recent activity</Text>
           <Pressable onPress={() => router.push('/transactions')}><Text style={styles.viewAll}>View all</Text></Pressable>
         </View>
+        {transactionsLoading ? <LoadingIndicator label="Loading credit transactions…" /> : null}
+        {transactionsError ? <ApiErrorState message={transactionsError} onRetry={refreshTransactions} /> : null}
         <View style={styles.transactions}>
-          {recent.map((transaction) => (
+          {creditTransactions.slice(0, visibleTransactionCount).map((transaction) => (
             <TransactionCard key={transaction.id} item={transaction} onPress={() => router.push({ pathname: '/transactions/[id]', params: { id: transaction.id } })} />
           ))}
-          {!loading && !error && recent.length === 0 ? <Text style={styles.noActivity}>No transactions synced yet. Use manual SMS sync to add authorized payment alerts.</Text> : null}
+          {!transactionsLoading && !transactionsError && creditTransactions.length === 0 ? <Text style={styles.noActivity}>No credit transactions synced yet. Use manual SMS sync to add authorized payment alerts.</Text> : null}
         </View>
+        <LoadMoreButton
+          remaining={creditTransactions.length - visibleTransactionCount}
+          hasMore={transactionsHasMore}
+          loading={transactionsLoadingMore}
+          onPress={() => {
+            setVisibleTransactionCount((count) => count + TRANSACTION_PAGE_SIZE);
+            if (transactionsHasMore) void loadMoreTransactions();
+          }}
+        />
       </ScrollView>
     </SafeAreaView>
   );
@@ -156,12 +228,17 @@ const styles = StyleSheet.create({
   websiteOrdersTitle: { color: colors.text, fontSize: 13, fontWeight: '700' },
   websiteOrdersDescription: { color: colors.muted, fontSize: 11, marginTop: 3 },
   chartValue: { color: colors.text, fontSize: 13, fontWeight: '700' },
-  chartLabel: { color: colors.muted, fontWeight: '400', fontSize: 11 },
+  chartHeading: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  chartHint: { color: colors.muted, fontSize: 11, marginTop: 4 },
+  chartHeadingAction: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   chart: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 16, height: 145, marginBottom: 25 },
   chartBars: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
   barSlot: { height: '100%', flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
+  barPressed: { opacity: 0.65 },
+  barAmount: { color: colors.muted, fontSize: 8, minHeight: 11, textAlign: 'center' },
   bar: { width: '75%', backgroundColor: colors.primary, borderRadius: 5, minHeight: 8 },
   chartDays: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 9 },
+  chartDayButton: { flex: 1, alignItems: 'center' },
   day: { color: colors.faint, fontSize: 11 },
   viewAll: { color: colors.primaryLight, fontSize: 12, fontWeight: '600' },
   transactions: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16, paddingHorizontal: 13 },

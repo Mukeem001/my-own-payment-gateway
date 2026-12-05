@@ -29,6 +29,9 @@ export type AppNotification = {
 
 export type DashboardData = {
   transactionCount: number;
+  creditTransactionCount: number;
+  verifiedCreditCount: number;
+  unverifiedCreditCount: number;
   creditAlertsTotal: number;
   debitAlertsTotal: number;
   todayCreditAlertsTotal: number;
@@ -39,11 +42,27 @@ export type DashboardData = {
 
 export type WalletData = {
   verifiedBalance: number | null;
+  creditTransactionCount: number;
   creditAlertsTotal: number;
   debitAlertsTotal: number;
   transactionCount: number;
   recentTransactions: Transaction[];
   weeklyCredits: { date: string; total: number }[];
+};
+
+export type PageRequest = {
+  limit: number;
+  offset: number;
+};
+
+export type PageMetadata = {
+  unreadCount?: number;
+};
+
+export type PaginatedResponse<T> = {
+  items: T[];
+  hasMore: boolean;
+  meta?: PageMetadata;
 };
 
 export type MonitorSettings = {
