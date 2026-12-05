@@ -61,7 +61,7 @@ export default function DashboardScreen() {
         <BalanceCard
           label="Detected credit alerts"
           amount={formatAmount(data?.creditAlertsTotal)}
-          badge="UNVERIFIED"
+          badge="SMS ALERTS"
           helperText="Parsed SMS alerts · not a verified bank balance"
         />
 
@@ -73,7 +73,7 @@ export default function DashboardScreen() {
           <StatisticsCard label="Credit alerts today" value={formatAmount(data?.todayCreditAlertsTotal)} icon="arrow-down-circle-outline" color={colors.success} />
           <StatisticsCard label="Credit transactions" value={loading ? '—' : `${data?.creditTransactionCount ?? 0}`} icon="receipt-outline" />
           <StatisticsCard label="Verified credits" value={loading ? '—' : `${data?.verifiedCreditCount ?? 0}`} icon="checkmark-circle-outline" color={colors.success} />
-          <StatisticsCard label="Unverified credits" value={loading ? '—' : `${data?.unverifiedCreditCount ?? 0}`} icon="time-outline" color={colors.warning} />
+          <StatisticsCard label="SMS alerts" value={loading ? '—' : `${data?.unverifiedCreditCount ?? 0}`} icon="time-outline" color={colors.warning} />
         </View>
 
         <View style={styles.connection}>

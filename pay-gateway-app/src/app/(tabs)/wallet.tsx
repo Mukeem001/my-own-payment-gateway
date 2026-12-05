@@ -30,15 +30,15 @@ export default function WalletScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
-        <CustomHeader title="Wallet" subtitle="Verified balance requires a connected payment source" />
+        <CustomHeader title="Wallet" subtitle="Synced payment alerts and wallet activity" />
         <BalanceCard
-          label="Verified bank balance"
-          amount={data?.verifiedBalance === null ? '—' : data ? `₹${data.verifiedBalance?.toLocaleString('en-IN')}` : '—'}
-          badge="NOT CONNECTED"
-          helperText="SMS payment alerts are unverified and never count as wallet funds"
+          label="Credit alert total"
+          amount={data ? `₹${data.creditAlertsTotal.toLocaleString('en-IN')}` : '—'}
+          badge={error ? 'API OFFLINE' : data ? 'API CONNECTED' : 'CONNECTING'}
+          helperText="Synced SMS amounts · not a verified bank balance"
         />
         <View style={styles.stats}>
-          <StatisticsCard label="Credit alert total" value={data ? `₹${data.creditAlertsTotal.toLocaleString('en-IN')}` : '—'} icon="arrow-down-circle-outline" color={colors.success} />
+          <StatisticsCard label="Debit alert total" value={data ? `₹${data.debitAlertsTotal.toLocaleString('en-IN')}` : '—'} icon="arrow-up-circle-outline" color={colors.warning} />
           <StatisticsCard label="Credit transactions" value={loading ? '—' : `${data?.creditTransactionCount ?? 0}`} icon="receipt-outline" />
         </View>
         {loading || transactionsLoading ? <LoadingIndicator label="Loading wallet activity…" /> : null}
@@ -47,8 +47,8 @@ export default function WalletScreen() {
         <View style={styles.info}>
           <View style={styles.infoIcon}><Ionicons name="information-circle-outline" size={18} color={colors.primaryLight} /></View>
           <View style={styles.infoCopy}>
-            <Text style={styles.infoTitle}>Alerts are not a bank balance</Text>
-            <Text style={styles.infoText}>Amounts below come from manually synced SMS metadata. They are not verified funds and do not change a wallet balance.</Text>
+            <Text style={styles.infoTitle}>Alerts are not verified funds</Text>
+            <Text style={styles.infoText}>These totals come from manually synced SMS metadata. They are not bank funds or a verified wallet balance.</Text>
           </View>
         </View>
         <View style={styles.heading}>

@@ -21,19 +21,56 @@ export default function ProfileScreen() {
     }
   };
 
+  const editProfile = () => {
+    if (user) {
+      router.push('/profile-edit');
+      return;
+    }
+
+    Alert.alert('Sign in required', 'Sign in to edit your personal information.');
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
         <CustomHeader title="Profile" subtitle="Manage your account and preferences" />
         <View style={styles.identity}>
-          <View style={styles.avatar}><Text style={styles.avatarText}>{user?.name.charAt(0).toUpperCase() ?? '?'}</Text></View>
-          <Text style={styles.name}>{user?.name ?? 'No account connected'}</Text>
-          <Text style={styles.email}>{user?.identifier ?? 'Demo profile'}</Text>
-          <View style={styles.demo}><Text style={styles.demoText}>{user ? 'ACCOUNT CONNECTED' : 'LOCAL DEMO'}</Text></View>
+          <View style={styles.identityTop}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{user?.name.charAt(0).toUpperCase() ?? '?'}</Text>
+            </View>
+            <View style={styles.identityCopy}>
+              <Text style={styles.name} numberOfLines={1}>{user?.name ?? 'No account connected'}</Text>
+              <Text style={styles.identitySubtitle} numberOfLines={1}>
+                {user ? 'Your Pay Gateway account' : 'Sign in to manage your account'}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Edit personal information"
+              hitSlop={8}
+              onPress={editProfile}
+              style={styles.editButton}>
+              <Ionicons name="create-outline" size={18} color={colors.primaryLight} />
+            </Pressable>
+          </View>
+          <View style={styles.identityDetails}>
+            <ProfileDetail label="Email" value={user?.email || 'Not added'} icon="mail-outline" />
+            <View style={styles.detailDivider} />
+            <ProfileDetail label="Mobile" value={user?.mobile || 'Not added'} icon="call-outline" />
+          </View>
+          <View style={styles.demo}>
+            <Ionicons
+              name={user ? 'checkmark-circle' : 'information-circle'}
+              size={13}
+              color={user ? colors.success : colors.primaryLight}
+            />
+            <Text style={styles.demoText}>{user ? 'ACCOUNT CONNECTED' : 'LOCAL DEMO'}</Text>
+          </View>
         </View>
         <Text style={styles.section}>Account</Text>
         <View style={styles.menu}>
-          <ProfileRow icon="person-outline" label="Personal information" detail={user?.identifier ?? 'No personal details stored'} onPress={() => user ? router.push('/profile-edit') : Alert.alert('Sign in required', 'Sign in to edit your personal information.')} />
+          <ProfileRow icon="person-outline" label="Personal information" detail={user?.identifier ?? 'No personal details stored'} onPress={editProfile} />
           <ProfileRow icon="settings-outline" label="Settings" detail="Preferences and privacy" onPress={() => router.push('/settings')} />
           <ProfileRow icon="notifications-outline" label="Notifications" detail="Sample payment and account updates" onPress={() => router.push('/notifications')} />
           <ProfileRow icon="shield-checkmark-outline" label="Security" detail={user ? 'Password-protected account' : 'No account connected'} onPress={() => Alert.alert('Security settings', user ? 'Your account is protected by a hashed password and expiring authentication token.' : 'Sign in to connect your account.')} />
@@ -58,17 +95,38 @@ function ProfileRow({ icon, label, detail, onPress }: { icon: keyof typeof Ionic
   );
 }
 
+function ProfileDetail({ label, value, icon }: { label: string; value: string; icon: keyof typeof Ionicons.glyphMap }) {
+  return (
+    <View style={styles.detailItem}>
+      <Ionicons name={icon} size={14} color={colors.muted} />
+      <View style={styles.detailCopy}>
+        <Text style={styles.detailLabel}>{label}</Text>
+        <Text style={styles.detailValue} numberOfLines={1}>{value}</Text>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg, paddingTop: spacing.md, paddingBottom: 28 },
-  identity: { alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 18, padding: 21, marginBottom: 23 },
-  avatar: { width: 68, height: 68, borderRadius: 22, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
-  avatarText: { color: colors.primary, fontSize: 21, fontWeight: '800' },
-  name: { color: colors.text, fontWeight: '700', fontSize: 17, marginTop: 12 },
-  email: { color: colors.muted, fontSize: 12, marginTop: 4 },
-  demo: { backgroundColor: colors.primaryTint, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 7, marginTop: 12 },
-  demoText: { color: colors.primaryLight, fontSize: 10, letterSpacing: 0.6, fontWeight: '800' },
-  section: { color: colors.text, fontSize: 15, fontWeight: '700', marginBottom: 11 },
+  content: { padding: spacing.md, paddingTop: spacing.sm, paddingBottom: 24 },
+  identity: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 17, padding: 14, marginBottom: 18 },
+  identityTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 52, height: 52, borderRadius: 17, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: colors.primary, fontSize: 20, fontWeight: '800' },
+  identityCopy: { flex: 1, gap: 4 },
+  name: { color: colors.text, fontWeight: '700', fontSize: 16 },
+  identitySubtitle: { color: colors.muted, fontSize: 11 },
+  editButton: { width: 34, height: 34, borderRadius: 11, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' },
+  identityDetails: { flexDirection: 'row', alignItems: 'center', marginTop: 12, paddingTop: 11, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  detailItem: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, minWidth: 0 },
+  detailCopy: { flex: 1, minWidth: 0 },
+  detailLabel: { color: colors.faint, fontSize: 10, fontWeight: '600', marginBottom: 3 },
+  detailValue: { color: colors.text, fontSize: 11, fontWeight: '600' },
+  detailDivider: { width: StyleSheet.hairlineWidth, height: 28, backgroundColor: colors.border, marginHorizontal: 10 },
+  demo: { flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 5, backgroundColor: colors.primaryTint, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 7, marginTop: 10 },
+  demoText: { color: colors.primaryLight, fontSize: 9, letterSpacing: 0.5, fontWeight: '800' },
+  section: { color: colors.text, fontSize: 15, fontWeight: '700', marginBottom: 8 },
   menu: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16, paddingHorizontal: 13 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 66, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, gap: 11 },
   rowIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' },
