@@ -25,7 +25,9 @@ The repository's GitHub Actions workflow pings the Render health endpoint every 
 
 Authentication:
 
-- `POST /api/auth/register` and `POST /api/auth/login` accept an email address or mobile number as the identifier.
+- New accounts require an email address: call `POST /api/auth/register/request-otp` with `{ "email": "user@example.com" }`, then `POST /api/auth/register` with `{ "name": "...", "email": "...", "password": "...", "otp": "123456" }`. The account is created only after the email code is verified. Existing email and mobile accounts can continue to use `POST /api/auth/login`.
+- `POST /api/auth/password-reset/request-otp` sends a reset code without revealing whether an email has an account. `POST /api/auth/password-reset` accepts `{ "email": "...", "otp": "123456", "password": "new-password" }`; the code is single-use, expires after 10 minutes, and allows at most five guesses. OTP requests are rate limited and can be resent once per minute per address.
+- Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and `EMAIL_FROM` in the backend deployment environment to enable OTP email. Leave them all blank to disable the feature; OTP endpoints return `503` until SMTP is configured. Keep SMTP credentials only in the backend environment, never in the app.
 - `GET /api/auth/me` returns the authenticated user.
 
 All data routes below require the user's bearer token and scope reads/writes to that account:

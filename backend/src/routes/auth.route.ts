@@ -1,12 +1,23 @@
-import { Router } from 'express';
+import { Router, type NextFunction, type Response } from 'express';
+import rateLimit from 'express-rate-limit';
 import { requireAuth } from '../middleware/auth.middleware';
 import { User } from '../models/user.model';
+import { EmailDeliveryNotConfiguredError, EmailOtpCooldownError, consumeEmailOtp, sendEmailOtp } from '../services/email-otp.service';
 import { createAuthToken } from '../utils/auth-token';
 import { hashPassword, verifyPassword } from '../utils/password';
 
 const authRouter = Router();
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const mobilePattern = /^\+?[0-9\s-]{8,15}$/;
+const otpRequestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler: (_request, response) => {
+    response.status(429).json({ error: 'Too many code requests. Please try again later.' });
+  },
+});
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -35,35 +46,78 @@ function normalizeIdentifier(value: string) {
   return null;
 }
 
+function normalizeEmail(value: unknown) {
+  if (typeof value !== 'string') return null;
+  const email = value.trim().toLowerCase();
+  return email.length <= 254 && emailPattern.test(email) ? email : null;
+}
+
+function handleEmailOtpRequestError(error: unknown, response: Response, next: NextFunction) {
+  if (error instanceof EmailDeliveryNotConfiguredError) {
+    response.status(503).json({ error: error.message });
+    return;
+  }
+  if (error instanceof EmailOtpCooldownError) {
+    response.status(429).json({ error: error.message });
+    return;
+  }
+  next(error);
+}
+
+authRouter.post('/register/request-otp', otpRequestLimiter, async (request, response, next) => {
+  const body: unknown = request.body;
+  const email = isRecord(body) ? normalizeEmail(body.email) : null;
+  if (!email) {
+    response.status(400).json({ error: 'Enter a valid email address.' });
+    return;
+  }
+
+  try {
+    if (!(await User.exists({ email }))) await sendEmailOtp(email, 'register');
+    response.json({ message: 'If this email can be registered, a verification code has been sent.' });
+  } catch (error) {
+    handleEmailOtpRequestError(error, response, next);
+  }
+});
+
 authRouter.post('/register', async (request, response, next) => {
   const body: unknown = request.body;
   if (!isRecord(body)) {
-    response.status(400).json({ error: 'Enter your name, email or mobile number, and password.' });
+    response.status(400).json({ error: 'Enter your name, email address, password, and verification code.' });
     return;
   }
 
   const name = typeof body.name === 'string' ? body.name.trim() : '';
-  const rawIdentifier = typeof body.identifier === 'string' ? body.identifier : '';
-  const identifier = normalizeIdentifier(rawIdentifier);
+  const email = normalizeEmail(body.email);
   const password = typeof body.password === 'string' ? body.password : '';
+  const otp = typeof body.otp === 'string' ? body.otp.trim() : '';
 
   if (name.length < 2 || name.length > 80) {
     response.status(400).json({ error: 'Name must be between 2 and 80 characters.' });
     return;
   }
-  if (!identifier || (identifier.type === 'email' && identifier.value.length > 254)) {
-    response.status(400).json({ error: 'Enter a valid email address or mobile number.' });
+  if (!email) {
+    response.status(400).json({ error: 'Enter a valid email address.' });
     return;
   }
   if (password.length < 8 || password.length > 128) {
     response.status(400).json({ error: 'Password must be between 8 and 128 characters.' });
     return;
   }
+  if (!/^\d{6}$/.test(otp)) {
+    response.status(400).json({ error: 'Enter the 6-digit email verification code.' });
+    return;
+  }
 
   try {
+    if (!(await consumeEmailOtp(email, 'register', otp))) {
+      response.status(400).json({ error: 'The verification code is invalid or expired. Request a new code and try again.' });
+      return;
+    }
+
     const user = await User.create({
       name,
-      ...(identifier.type === 'email' ? { email: identifier.value } : { mobile: identifier.value }),
+      email,
       passwordHash: await hashPassword(password),
     });
 
@@ -73,9 +127,56 @@ authRouter.post('/register', async (request, response, next) => {
     });
   } catch (error) {
     if (isRecord(error) && error.code === 11000) {
-      response.status(409).json({ error: 'An account with this email or mobile number already exists.' });
+      response.status(409).json({ error: 'An account with this email already exists.' });
       return;
     }
+    next(error);
+  }
+});
+
+authRouter.post('/password-reset/request-otp', otpRequestLimiter, async (request, response, next) => {
+  const body: unknown = request.body;
+  const email = isRecord(body) ? normalizeEmail(body.email) : null;
+  if (!email) {
+    response.status(400).json({ error: 'Enter a valid email address.' });
+    return;
+  }
+
+  try {
+    if (await User.exists({ email })) await sendEmailOtp(email, 'password-reset');
+    response.json({ message: 'If an account exists for this email, a password reset code has been sent.' });
+  } catch (error) {
+    handleEmailOtpRequestError(error, response, next);
+  }
+});
+
+authRouter.post('/password-reset', async (request, response, next) => {
+  const body: unknown = request.body;
+  const email = isRecord(body) ? normalizeEmail(body.email) : null;
+  const otp = isRecord(body) && typeof body.otp === 'string' ? body.otp.trim() : '';
+  const password = isRecord(body) && typeof body.password === 'string' ? body.password : '';
+
+  if (!email || !/^\d{6}$/.test(otp)) {
+    response.status(400).json({ error: 'Enter a valid email address and 6-digit verification code.' });
+    return;
+  }
+  if (password.length < 8 || password.length > 128) {
+    response.status(400).json({ error: 'Password must be between 8 and 128 characters.' });
+    return;
+  }
+
+  try {
+    if (!(await consumeEmailOtp(email, 'password-reset', otp))) {
+      response.status(400).json({ error: 'The verification code is invalid or expired. Request a new code and try again.' });
+      return;
+    }
+    const result = await User.updateOne({ email }, { $set: { passwordHash: await hashPassword(password) } });
+    if (result.matchedCount === 0) {
+      response.status(400).json({ error: 'The verification code is invalid or expired. Request a new code and try again.' });
+      return;
+    }
+    response.json({ message: 'Your password has been updated. You can now sign in.' });
+  } catch (error) {
     next(error);
   }
 });

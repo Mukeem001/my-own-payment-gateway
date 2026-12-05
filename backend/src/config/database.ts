@@ -7,6 +7,7 @@ import { NotificationRecord } from '../models/notification.model';
 import { PaymentOrder } from '../models/payment-order.model';
 import { TransactionRecord } from '../models/transaction.model';
 import { ApkRelease } from '../models/apk-release.model';
+import { EmailOtp } from '../models/email-otp.model';
 
 export async function connectToDatabase() {
   await mongoose.connect(env.mongoUri, { serverSelectionTimeoutMS: 5000 });
@@ -40,6 +41,7 @@ export async function connectToDatabase() {
     ApkRelease.createIndexes(),
     MonitorSettings.createIndexes(),
     AppSettings.createIndexes(),
+    EmailOtp.createIndexes(),
   ]);
   console.info('Connected to MongoDB.');
 }

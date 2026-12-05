@@ -33,6 +33,23 @@ const websiteOrderAutoConfirmMatches = parseWebsiteOrderAutoConfirmMatches(
 const apkManagementPassword = process.env.APK_MANAGEMENT_PASSWORD ?? '';
 const publicApiUrl = (process.env.PUBLIC_API_URL?.trim() || 'https://my-own-payment-gateway.onrender.com')
   .replace(/\/+$/, '');
+const smtpHost = process.env.SMTP_HOST?.trim() ?? '';
+const smtpUser = process.env.SMTP_USER?.trim() ?? '';
+const smtpPassword = process.env.SMTP_PASSWORD ?? '';
+const emailFrom = process.env.EMAIL_FROM?.trim() ?? '';
+const smtpPort = Number(process.env.SMTP_PORT ?? 587);
+const smtpSecureValue = process.env.SMTP_SECURE?.trim().toLowerCase() ?? 'false';
+const smtpConfigured = Boolean(smtpHost || smtpUser || smtpPassword || emailFrom);
+
+if (smtpConfigured && (!smtpHost || !smtpUser || !smtpPassword || !emailFrom)) {
+  throw new Error('Configure SMTP_HOST, SMTP_USER, SMTP_PASSWORD, and EMAIL_FROM together.');
+}
+if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
+  throw new Error('SMTP_PORT must be an integer between 1 and 65535.');
+}
+if (!['true', 'false'].includes(smtpSecureValue)) {
+  throw new Error('SMTP_SECURE must be true or false.');
+}
 
 if (merchantApiKey && Buffer.byteLength(merchantApiKey, 'utf8') < 32) {
   throw new Error('MERCHANT_API_KEY must contain at least 32 characters when configured.');
@@ -72,4 +89,14 @@ export const env = {
   websiteOrderAutoConfirmMatches,
   apkManagementPassword,
   publicApiUrl,
+  emailSmtp: smtpConfigured
+    ? {
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpSecureValue === 'true',
+        user: smtpUser,
+        password: smtpPassword,
+        from: emailFrom,
+      }
+    : null,
 };
