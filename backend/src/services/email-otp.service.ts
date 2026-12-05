@@ -1,27 +1,11 @@
-import { createTransport } from 'nodemailer';
 import { env } from '../config/env';
 import { EmailOtp } from '../models/email-otp.model';
 import { generateEmailOtp, hashEmailOtp, type EmailOtpPurpose } from '../utils/email-otp';
+import { sendResendEmail } from '../utils/resend-email';
 
 export const emailOtpExpiresInMs = 10 * 60 * 1000;
 const resendCooldownMs = 60 * 1000;
 const maximumAttempts = 5;
-
-const transporter = env.emailSmtp
-  ? createTransport({
-      host: env.emailSmtp.host,
-      port: env.emailSmtp.port,
-      secure: env.emailSmtp.secure,
-      auth: {
-        user: env.emailSmtp.user,
-        pass: env.emailSmtp.password,
-      },
-      tls: { minVersion: 'TLSv1.2' },
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 15_000,
-    })
-  : null;
 
 export class EmailDeliveryNotConfiguredError extends Error {
   constructor() {
@@ -38,7 +22,7 @@ export class EmailOtpCooldownError extends Error {
 }
 
 export async function sendEmailOtp(email: string, purpose: EmailOtpPurpose) {
-  if (!transporter || !env.emailSmtp) throw new EmailDeliveryNotConfiguredError();
+  if (!env.resend) throw new EmailDeliveryNotConfiguredError();
 
   const now = new Date();
   const cutoff = new Date(now.getTime() - resendCooldownMs);
@@ -88,13 +72,13 @@ export async function sendEmailOtp(email: string, purpose: EmailOtpPurpose) {
   const action = purpose === 'register' ? 'verify your email address' : 'reset your password';
 
   try {
-    await transporter.sendMail({
-      from: env.emailSmtp.from,
+    await sendResendEmail({
+      from: env.resend.from,
       to: email,
       subject,
       text: `Your Pay Gateway verification code is ${code}. Enter this code to ${action}. It expires in 10 minutes. If you did not request this, you can ignore this email.`,
       html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#14212b"><h2>Pay Gateway</h2><p>Use this code to ${action}:</p><p style="font-size:30px;font-weight:bold;letter-spacing:8px">${code}</p><p>This code expires in 10 minutes. If you did not request this, you can ignore this email.</p></div>`,
-    });
+    }, env.resend.apiKey);
   } catch (error) {
     await EmailOtp.deleteOne({ _id: record._id, codeHash });
     throw error;
