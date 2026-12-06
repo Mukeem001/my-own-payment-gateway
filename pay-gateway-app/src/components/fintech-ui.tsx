@@ -334,11 +334,11 @@ export function BottomNavigation() {
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.faint,
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600', marginTop: 1 },
+        tabBarLabelStyle: { fontSize: 10, fontWeight: '600', marginTop: 3 },
         tabBarItemStyle: { paddingVertical: 0 },
         tabBarStyle: {
-          height: 62 + insets.bottom,
-          paddingTop: 6,
+          height: 64 + insets.bottom,
+          paddingTop: 5,
           paddingBottom: Math.max(insets.bottom, 8),
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
@@ -354,18 +354,14 @@ export function BottomNavigation() {
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: ({ size, focused }) => (
-            <Ionicons name={focused ? 'home' : 'home-outline'} size={size} color={focused ? colors.primary : colors.faint} />
-          ),
+          tabBarIcon: ({ size, focused }) => <TabBarIcon active={focused} size={size} name={focused ? 'home' : 'home-outline'} />,
         }}
       />
       <Tabs.Screen
         name="transactions"
         options={{
           title: 'Transactions',
-          tabBarIcon: ({ size, focused }) => (
-            <Ionicons name={focused ? 'receipt' : 'receipt-outline'} size={size} color={focused ? colors.primary : colors.faint} />
-          ),
+          tabBarIcon: ({ size, focused }) => <TabBarIcon active={focused} size={size} name={focused ? 'receipt' : 'receipt-outline'} />,
         }}
       />
       <Tabs.Screen
@@ -373,10 +369,10 @@ export function BottomNavigation() {
         options={{
           title: 'Monitor',
           tabBarIcon: ({ size, focused }) => (
-            <Ionicons
-              name={focused ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'}
+            <TabBarIcon
+              active={focused}
               size={size}
-              color={focused ? colors.primary : colors.faint}
+              name={focused ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'}
             />
           ),
         }}
@@ -385,9 +381,7 @@ export function BottomNavigation() {
         name="wallet"
         options={{
           title: 'Wallet',
-          tabBarIcon: ({ size, focused }) => (
-            <Ionicons name={focused ? 'wallet' : 'wallet-outline'} size={size} color={focused ? colors.primary : colors.faint} />
-          ),
+          tabBarIcon: ({ size, focused }) => <TabBarIcon active={focused} size={size} name={focused ? 'wallet' : 'wallet-outline'} />,
         }}
       />
       <Tabs.Screen
@@ -395,11 +389,31 @@ export function BottomNavigation() {
         options={{
           title: 'Profile',
           tabBarIcon: ({ size, focused }) => (
-            <Ionicons name={focused ? 'person-circle' : 'person-circle-outline'} size={size} color={focused ? colors.primary : colors.faint} />
+            <TabBarIcon
+              active={focused}
+              size={size}
+              name={focused ? 'person-circle' : 'person-circle-outline'}
+            />
           ),
         }}
       />
     </Tabs>
+  );
+}
+
+function TabBarIcon({
+  active,
+  name,
+  size,
+}: {
+  active: boolean;
+  name: keyof typeof Ionicons.glyphMap;
+  size: number;
+}) {
+  return (
+    <View style={[styles.tabIcon, active && styles.tabIconActive]}>
+      <Ionicons name={name} size={size} color={active ? colors.primary : colors.faint} />
+    </View>
   );
 }
 
@@ -459,6 +473,8 @@ export function ApiErrorState({ message, onRetry }: { message: string; onRetry: 
 }
 
 const styles = StyleSheet.create({
+  tabIcon: { width: 42, height: 30, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  tabIconActive: { backgroundColor: colors.primaryTint },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 22, minHeight: 44 },
   backButton: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, marginRight: 12 },
   headerCopy: { flex: 1 },
