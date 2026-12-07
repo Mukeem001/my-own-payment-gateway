@@ -39,7 +39,7 @@ test('new UPI QR uses the account merchant VPA and display name', async () => {
   assert.equal(params.get('pa'), settings.upiMerchantVpa);
   assert.equal(params.get('pn'), settings.upiMerchantName);
   assert.equal(params.get('am'), '123.45');
-  assert.equal(params.get('tn'), 'Payment PG123');
+  assert.equal(params.has('tn'), false);
   assert.equal(params.has('tr'), false);
   assert.match(qr.upiUri, /pn=Store%20name/);
 });
