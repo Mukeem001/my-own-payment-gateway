@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
@@ -109,6 +109,23 @@ export default function PaymentOrdersScreen() {
     }
   };
 
+  const openUpiApp = async () => {
+    const upiUri = selectedOrder?.upiUri;
+    if (!upiUri || !upiUri.toLowerCase().startsWith('upi://pay?')) {
+      Alert.alert('Payment link unavailable', 'A valid UPI payment link is not available for this order.');
+      return;
+    }
+
+    try {
+      await Linking.openURL(upiUri);
+    } catch {
+      Alert.alert(
+        'Could not open a UPI app',
+        'Install or enable a UPI app, or scan this QR with another device.',
+      );
+    }
+  };
+
   const openOrder = async (order: PaymentOrder) => {
     setDetailLoading(true);
     setActionError('');
@@ -135,6 +152,7 @@ export default function PaymentOrdersScreen() {
           <Text style={styles.disclosureText}>
             QR payments go directly through the payer’s UPI app and bank. This app does not verify settlement.
             An SMS or notification amount match is only a candidate, never proof that an order is paid.
+            Your UPI app or bank may still decline a payment; this app cannot bypass their security checks.
           </Text>
         </View>
 
@@ -171,6 +189,14 @@ export default function PaymentOrdersScreen() {
                 style={styles.qr}
                 resizeMode="contain"
                 accessibilityLabel={`UPI QR code for ${formatAmount(selectedOrder.amount)}`}
+              />
+            ) : null}
+            {selectedOrder.status === 'pending' && selectedOrder.upiUri ? (
+              <CustomButton
+                title="Open UPI app to pay"
+                icon="open-outline"
+                variant="secondary"
+                onPress={() => { void openUpiApp(); }}
               />
             ) : null}
             <Text style={styles.status}>{orderStatusLabel(selectedOrder)}</Text>
