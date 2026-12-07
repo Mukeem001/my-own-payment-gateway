@@ -67,15 +67,14 @@ export async function createUpiQr(
   referenceId: string,
   settings: { upiMerchantVpa: string; upiMerchantName: string },
 ) {
-  const params = new URLSearchParams({
-    pa: settings.upiMerchantVpa,
-    pn: settings.upiMerchantName,
-    tr: referenceId,
-    tn: `Payment ${referenceId}`,
-    am: (amountPaise / 100).toFixed(2),
-    cu: 'INR',
-  });
-  const upiUri = `upi://pay?${params.toString()}`;
+  const enc = encodeURIComponent;
+  const upiUri =
+    `upi://pay?pa=${settings.upiMerchantVpa}` +
+    `&pn=${enc(settings.upiMerchantName)}` +
+    `&am=${(amountPaise / 100).toFixed(2)}` +
+    `&cu=INR` +
+    `&tn=${enc(`Payment ${referenceId}`)}`;
+
   const qrCodeDataUrl = await QRCode.toDataURL(upiUri, {
     errorCorrectionLevel: 'M',
     margin: 2,
