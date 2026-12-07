@@ -73,7 +73,8 @@ export async function createUpiQr(
     `&pn=${enc(settings.upiMerchantName)}` +
     `&am=${(amountPaise / 100).toFixed(2)}` +
     `&cu=INR` +
-    `&tn=${enc(`Payment ${referenceId}`)}`;
+    `&tr=${enc(referenceId)}` +
+    `&tn=${enc(`${referenceId}`)}`;
 
   const qrCodeDataUrl = await QRCode.toDataURL(upiUri, {
     errorCorrectionLevel: 'M',
