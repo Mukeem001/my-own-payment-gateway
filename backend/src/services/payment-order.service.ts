@@ -64,7 +64,7 @@ export async function expirePaymentOrders(userId?: string, now = new Date()) {
 
 export async function createUpiQr(
   amountPaise: number,
-  _referenceId: string,
+  referenceId: string,
   settings: { upiMerchantVpa: string; upiMerchantName: string },
 ) {
   const enc = encodeURIComponent;
@@ -72,7 +72,8 @@ export async function createUpiQr(
     `upi://pay?pa=${settings.upiMerchantVpa}` +
     `&pn=${enc(settings.upiMerchantName)}` +
     `&am=${(amountPaise / 100).toFixed(2)}` +
-    `&cu=INR`;
+    `&cu=INR` +
+    `&tn=${enc(`Payment ${referenceId}`)}`;
 
   const qrCodeDataUrl = await QRCode.toDataURL(upiUri, {
     errorCorrectionLevel: 'M',
