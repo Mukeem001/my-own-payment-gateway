@@ -73,9 +73,11 @@ Content-Type: application/json
 
 `merchantOrderId` must uniquely identify the checkout attempt. Retrying the
 same ID and amount returns the same checkout; reusing the ID with a different
-amount returns `409`. The Gateway may add a disclosed ₹0.01–₹0.99 unique amount
-adjustment so concurrent orders with the same base total can be distinguished.
-Show the returned final `amount` to the customer, not only `baseAmount`.
+amount returns `409`. The Gateway deducts a disclosed ₹0.01–₹0.99 unique amount
+adjustment from the entered base amount so concurrent orders with the same base
+total can be distinguished (for example, ₹10.00 may become ₹9.23). The final
+amount will not be below ₹1. Show the returned final `amount` to the customer,
+not only `baseAmount`.
 
 The create response includes the QR image (`qrCodeDataUrl`), UPI deep link
 (`upiUri`), final amount, expiry, order ID, and a per-order `checkoutToken`.
