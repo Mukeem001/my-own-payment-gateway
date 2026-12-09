@@ -21,7 +21,7 @@ The backend root (`/`) serves a password-protected release manager. Configure `A
 
 The manager saves release metadata in MongoDB and streams uploaded APKs to GridFS, avoiding MongoDB's per-document size limit. Upload a universal APK for both CPU architectures, or provide separate HTTPS ARM64/ARMv7 URLs. Publishing a release makes it active and `/api/app-update` returns it in the existing mobile-app response format; when no manual release is active, GitHub release lookup remains the fallback. Files are limited to 100 MB.
 
-The repository's GitHub Actions workflow pings the Render health endpoint every 10 minutes to reduce free-instance spin-downs. Scheduled runs are best-effort and can be delayed; this does not guarantee uninterrupted uptime. The workflow must be present on the default branch and GitHub Actions must be enabled.
+Set `KEEP_ALIVE_URL` in the Render environment to the public backend origin (for example, `https://my-own-payment-gateway.onrender.com`) to have the running backend ping its `/api/health` endpoint every 10 minutes. The GitHub Actions workflow also performs a best-effort scheduled health ping to help wake a sleeping free instance. Neither mechanism guarantees uninterrupted uptime; the backend's own timer cannot wake an instance that has already stopped.
 
 Authentication:
 

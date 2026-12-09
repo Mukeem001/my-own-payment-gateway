@@ -33,6 +33,7 @@ const websiteOrderAutoConfirmMatches = parseWebsiteOrderAutoConfirmMatches(
 const apkManagementPassword = process.env.APK_MANAGEMENT_PASSWORD ?? '';
 const publicApiUrl = (process.env.PUBLIC_API_URL?.trim() || 'https://my-own-payment-gateway.onrender.com')
   .replace(/\/+$/, '');
+const keepAliveUrl = process.env.KEEP_ALIVE_URL?.trim().replace(/\/+$/, '') ?? '';
 const resendApiKey = process.env.RESEND_API_KEY?.trim() ?? '';
 const emailFrom = process.env.EMAIL_FROM?.trim() ?? '';
 const emailDeliveryConfigured = Boolean(resendApiKey || emailFrom);
@@ -66,6 +67,20 @@ if (
 ) {
   throw new Error('PUBLIC_API_URL must be an origin without a path, query, credentials, or fragment.');
 }
+if (keepAliveUrl) {
+  const parsedKeepAliveUrl = new URL(keepAliveUrl);
+  if (
+    (parsedKeepAliveUrl.protocol !== 'https:' &&
+      !(parsedKeepAliveUrl.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsedKeepAliveUrl.hostname))) ||
+    parsedKeepAliveUrl.pathname !== '/' ||
+    parsedKeepAliveUrl.search ||
+    parsedKeepAliveUrl.hash ||
+    parsedKeepAliveUrl.username ||
+    parsedKeepAliveUrl.password
+  ) {
+    throw new Error('KEEP_ALIVE_URL must be an HTTPS origin without a path, query, credentials, or fragment (HTTP is allowed only for localhost).');
+  }
+}
 
 export const env = {
   port,
@@ -79,6 +94,7 @@ export const env = {
   websiteOrderAutoConfirmMatches,
   apkManagementPassword,
   publicApiUrl,
+  keepAliveUrl,
   resend: emailDeliveryConfigured
     ? {
         apiKey: resendApiKey,
